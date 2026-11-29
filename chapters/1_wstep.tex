@@ -2,6 +2,53 @@
 
 \section{Wprowadzenie i sformułowanie problemu}\label{sec:wprowadzenie-problem}
 
+W systemach operacyjnych z rodziny Linux bezpieczeństwo lokalnego uwierzytelniania opiera się na ścisłym rozdzieleniu jawnych metadanych kont użytkowników od chronionych skrótów haseł. Publiczny plik \code{/etc/passwd} pozostaje dostępny do odczytu dla wszystkich procesów, aby umożliwić narzędziom systemowym mapowanie \code{UID} na nazwy kont (podczas gdy mapowanie \code{GID} na nazwy grup realizuje plik \code{/etc/group}). Właściwe dane uwierzytelniające przechowywane są w pliku \code{/etc/shadow}, którego odczyt i modyfikacja są ograniczone przez systemowe mechanizmy kontroli dostępu wyłącznie do kontekstu administracyjnego oraz uprawnionych usług systemowych.
+
+Tak zaprojektowana separacja zakłada, że granice izolacji uprawnień w systemie pozostają nienaruszalne. W praktyce ochrona systemowej bazy haseł jest bezpośrednio uzależniona od wszystkich warstw systemu operacyjnego: od uprawnień plików i konfiguracji usług w przestrzeni użytkownika, przez izolację środowisk kontenerowych, aż po poprawność implementacji podsystemów jądra. Przełamanie dowolnej z tych barier w wyniku eskalacji uprawnień może umożliwić odczyt skrótów z \code{/etc/shadow} w celu ich łamania poza systemem albo bezpośrednią modyfikację bazy kont.
+
 \section{Cel, zakres i założenia projektu}\label{sec:cel-zakres-zalozenia}
 
-\section{Metodyka badań i struktura pracy}\label{sec:metodyka-organizacja}
+Celem projektu jest analiza wpływu wybranych wektorów lokalnej eskalacji uprawnień na skuteczność ochrony systemowej bazy haseł w systemach Linux oraz weryfikacja mechanizmów ograniczających to ryzyko. Postawiono następujące cele:
+\begin{itemize}
+    \item usystematyzowanie modelu uprawnień, mechanizmów izolacji oraz architektury ochrony plików \code{/etc/passwd} i \code{/etc/shadow},
+    \item eksperymentalna ocena czterech klas eskalacji uprawnień pod kątem możliwości naruszenia poufności lub integralności systemowej bazy haseł,
+    \item wdrożenie oraz weryfikacja konfiguracji i zabezpieczeń mitygujących każdy z badanych wektorów.
+\end{itemize}
+
+Przyjęto następujące ograniczenia oraz założenia:
+\begin{itemize}
+    \item \textbf{Platforma docelowa:} badania ograniczono wyłącznie do systemów operacyjnych Linux oraz plików \code{/etc/passwd}, \code{/etc/shadow}.
+    \item \textbf{Punkt początkowy modelu zagrożenia:} w każdym scenariuszu założono posiadanie lokalnej, nieuprzywilejowanej powłoki użytkownika lub dostępu wewnątrz uruchomionego kontenera.
+\end{itemize}
+
+\newpage
+
+\section{Metodyka badań}\label{sec:metodyka-organizacja}
+
+Każde studium przypadku zrealizowano według pięcioetapowego schematu:
+\begin{enumerate}
+    \item odtworzenie i udokumentowanie środowiska testowego z podatną konfiguracją lub wersją komponentu,
+    \item analiza mechanizmu oraz identyfikacja warunków zaistnienia podatności,
+    \item dobór lub opracowanie oraz walidacja scenariusza eksploatacji prowadzącego do zmiany uprawnień,
+    \item analiza poeksploatacyjna,
+    \item zastosowanie właściwej mitygacji i powtórne przeprowadzenie próby ataku w celu potwierdzenia nieskuteczności wektora.
+\end{enumerate}
+
+Zestawienie badanych studiów przypadku przedstawia Tabela \ref{tab:zakres-studiow}.
+
+\begin{table}[H]
+  \centering
+  \caption{Zakres badanych studiów przypadku i ich odniesienie do ochrony bazy haseł}\label{tab:zakres-studiow}
+  \tablefont
+  \begin{tabularx}{\linewidth}{L{2.8cm} L{3.2cm} L{3.4cm} Y}
+    \toprule
+    \hcell{Studium} & \hcell{Wektor i przejście} & \hcell{Warstwa systemu} & \hcell{Przedmiot weryfikacji dla bazy haseł} \\
+    \midrule
+    Studium 1 (Rozdział \ref{ch:cs1-pozioma}) & Eskalacja pozioma (\code{user1 -> user2}) & Przestrzeń użytkownika (DAC) & Skuteczność izolacji UID oraz brak bezpośredniego odczytu \mbox{\code{/etc/shadow}} \\
+    Studium 2 (Rozdział \ref{ch:cs2-pionowa}) & Eskalacja pionowa (\code{user -> root}) & Przestrzeń użytkownika (\code{SUID}, \code{sudo}, usługi) & Uzyskanie pełnych praw odczytu i modyfikacji \code{/etc/shadow} \\
+    Studium 3 (Rozdział \ref{ch:cs3-breakout}) & Ucieczka z kontenera (\code{container -> host}) & Izolacja kontenerów (\code{namespaces}, \code{cgroups}, capabilities) & Przełamanie izolacji i dostęp do pliku \code{/etc/shadow} systemu gospodarza \\
+    Studium 4 (Rozdział \ref{ch:cs4-kernel}) & Eksploatacja jądra (\code{ring 3 -> ring 0}) & Przestrzeń jądra (podsystemy \textit{kernel-space}) & Obejście DAC/MAC przez błąd podsystemu jądra lub przejęcie \code{struct cred} i dostęp do bazy haseł \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+

@@ -1,0 +1,107 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds,shapes.multipart
+\begin{tikzpicture}
+  % --- Węzły w siatce 3x3 (ostre narożniki 0pt, wyrównane krawędzie) ---
+  \node[splitcard, text width=3.6cm, minimum height=1.85cm] (u1) at (0, 0) {%
+    \textbf{\texttt{user1}}
+    \nodepart{second}
+    \texttt{UID != 0}\\
+    Powłoka użytkownika\\
+    Brak odczytu \texttt{shadow}%
+  };
+
+  \node[splitcard, text width=3.6cm, minimum height=1.85cm, right=2.4cm of u1] (u2) {%
+    \textbf{\texttt{user2}}
+    \nodepart{second}
+    \texttt{UID != 0}\\
+    Konto równorzędne\\
+    Brak odczytu \texttt{shadow}%
+  };
+
+  \node[splitcard, text width=3.6cm, minimum height=1.85cm, below=1.45cm of u2] (root) {%
+    \textbf{\texttt{root}}
+    \nodepart{second}
+    \texttt{UID 0} / Capabilities\\
+    Pełny kontekst\\
+    administracyjny hosta%
+  };
+
+  \node[splitcard, text width=3.9cm, minimum height=1.85cm, right=3.5cm of root] (cont) {%
+    \textbf{Proces w kontenerze}
+    \nodepart{second}
+    Własne \texttt{pid}/\texttt{mnt}/\texttt{net}\\
+    Współdzielone jądro hosta\\
+    Izolacja od zasobów hosta%
+  };
+
+  \node[splitcard, text width=3.6cm, minimum height=1.85cm, below=1.65cm of root] (kernel) {%
+    \textbf{Jądro Linux (Ring 0)}
+    \nodepart{second}
+    \texttt{VFS} / \texttt{DAC} / \texttt{LSM}\\
+    \texttt{struct cred}, \texttt{page cache}\\
+    Brama \texttt{syscall}%
+  };
+
+  \node[splitcard_accent, text width=3.9cm, minimum height=1.85cm, right=3.5cm of kernel] (shadow) {%
+    \textbf{\texttt{/etc/shadow}}
+    \nodepart{second}
+    Prawa \texttt{0640 root:shadow}\\
+    Skróty haseł użytkowników\\
+    Zasób chroniony%
+  };
+
+  % --- Strefy zaufania (Rule A: padding nagłówka w fit, fill=none) ---
+  \coordinate (host_top) at ($(u1.north)+(0,0.68cm)$);
+  \coordinate (cont_top) at ($(cont.north)+(0,0.68cm)$);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(u1)(u2)(root)(host_top), inner sep=9pt] (zone_host) {};
+    \node[zone, fit=(cont)(cont_top), inner sep=9pt] (zone_cont) {};
+  \end{scope}
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]zone_host.north) {PRZESTRZEŃ UŻYTKOWNIKA HOSTA (RING 3)};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]zone_cont.north) {KONTENER (NS/CGROUPS)};
+
+  % --- Krawędzie SP1-SP4, wywołania legalne i mechanizmy obronne ---
+  \draw[->, thick, densely dashed, draw=acadRed] (u1.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\textbf{SP1}}
+    node[flowlabel, below=2pt, text=acadMuted] {\texttt{user1 -> user2}}
+    (u2.west);
+
+  \draw[alert] ([xshift=0.55cm]u1.south) |-
+    node[flowlabel, pos=0.73, above=2pt, text=acadRed] {\textbf{SP2}: \texttt{user -> root}}
+    node[flowlabel, pos=0.73, below=2pt, text=acadMuted] {\texttt{SUID} / \texttt{sudo} / usługi}
+    (root.west);
+
+  \draw[alert] (cont.west) --
+    node[flowlabel, above=2pt, text=acadRed] {\textbf{SP3}}
+    node[flowlabel, below=2pt, text=acadMuted] {\texttt{host <- container}}
+    (root.east);
+
+  \draw[alert] ([xshift=-0.75cm]u1.south) |-
+    node[flowlabel, pos=0.72, align=center, above=2pt, text=acadRed] {\textbf{SP4}: \texttt{Ring 3 -> Ring 0}}
+    node[flowlabel, pos=0.72, align=center, below=2pt, text=acadMuted] {\texttt{page cache} / \texttt{struct cred}}
+    (kernel.west);
+
+  \draw[flow] (root.south) --
+    node[flowlabel, right=3pt] {\texttt{syscall} (\texttt{UID 0})}
+    (kernel.north);
+
+  \draw[->, thick, draw=acadBlue] ([yshift=0.22cm]kernel.east) --
+    node[flowlabel, above=2pt, text=acadBlue] {Kontrola \texttt{DAC}/\texttt{LSM}}
+    ([yshift=0.22cm]shadow.west);
+
+  \draw[alert] ([yshift=-0.22cm]kernel.east) --
+    node[flowlabel, below=2pt, text=acadRed] {Nieuprawniony dostęp}
+    ([yshift=-0.22cm]shadow.west);
+
+  % --- Zwięzła legenda (poziomo pod warstwą jądra) ---
+  \coordinate (leg_y) at ($(kernel.south)+(0,-0.75cm)$);
+  \draw[flow] (-1.2,0 |- leg_y) -- (-0.4,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadInk] {Legalny przepływ};
+  \draw[->, thick, draw=acadBlue] (3.0,0 |- leg_y) -- (3.8,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadBlue] {Mechanizm obronny};
+  \draw[->, thick, densely dashed, draw=acadRed] (7.6,0 |- leg_y) -- (8.4,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Nieudane przełamanie};
+  \draw[alert] (12.4,0 |- leg_y) -- (13.2,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Przełamanie};
+\end{tikzpicture}

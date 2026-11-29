@@ -2,9 +2,127 @@
 
 \section{Model uprawnień i klasyfikacja eskalacji}\label{sec:model-klasyfikacja}
 
+Kontrola dostępu w systemie Linux opiera się na tożsamości procesu oraz modelu uznaniowej kontroli dostępu (\textit{Discretionary Access Control}, DAC). Każdemu procesowi jądro przypisuje zestaw identyfikatorów użytkownika i grupy: rzeczywisty (\code{RUID}, \code{RGID}), efektywny (\code{EUID}, \code{EGID}), zachowany (\code{SUID}, \code{SGID}), identyfikator używany przy operacjach na systemie plików (\code{FSUID}, \code{FSGID}) oraz listę grup dodatkowych \cite[credentials(7)]{linux-man-pages}. Podczas weryfikacji dostępu do pliku w warstwie wirtualnego systemu plików (VFS) jądro porównuje \code{FSUID} (zwykle równy \code{EUID}) oraz identyfikatory grup procesu z właścicielem, grupą i bitami uprawnień (\code{rwx}) obiektu. Wartość \code{UID 0} (\code{root}) tradycyjnie zwalnia proces z większości standardowych ograniczeń DAC.
+
+Szczególną rolę w przestrzeni użytkownika odgrywają bity specjalne przypisywane do plików wykonywalnych i katalogów:
+\begin{itemize}
+    \item \textbf{Set-User-ID (\code{SUID}, bit \code{4000}):} podczas wywołania \code{execve()} jądro ustawia \code{EUID} procesu na identyfikator właściciela pliku wykonywalnego, a nie użytkownika uruchamiającego. Dla programów należących do \code{root} oznacza to wykonywanie kodu z najwyższymi uprawnieniami i stanowi częsty błąd prowadzący do eskalacji pionowej.
+    \item \textbf{Set-Group-ID (\code{SGID}, bit \code{2000}):} analogicznie zmienia \code{EGID} procesu na grupę pliku wykonywalnego (lub wymusza dziedziczenie grupy w katalogu), co pozwala np. na kontrolowany dostęp wybranych narzędzi do grupy \code{shadow}.
+    \item \textbf{Sticky bit (bit \code{1000}):} nałożony na katalog ogranicza możliwość usuwania i zmiany nazw plików wyłącznie do ich właściciela, właściciela katalogu lub użytkownika \code{root}.
+\end{itemize}
+
+Aby uniknąć konieczności nadawania procesom pełnych przywilejów \code{UID 0}, współczesne jądra Linux dzielą uprawnienia administratora na niezależne jednostki określane jako \textit{Linux Capabilities} \cite[capabilities(7)]{linux-man-pages}. Każdy wątek posiada pięć masek bitowych tych uprawnień: \code{Permitted} (dozwolone), \code{Effective} (aktywne w danej chwili), \code{Inheritable} (dziedziczone przez \code{execve()}), \code{Bounding} (górne ograniczenie) oraz \code{Ambient} (zachowywane dla programów nieuprzywilejowanych). Dla ochrony bazy haseł i analizy eskalacji istotne są przede wszystkim:
+\begin{itemize}
+    \item \code{CAP_DAC_READ_SEARCH} oraz \code{CAP_DAC_OVERRIDE}: umożliwiają odczyt lub zapis dowolnych plików (w tym \code{/etc/shadow}) z pominięciem standardowych praw \code{rwx},
+    \item \code{CAP_SETUID} i \code{CAP_SETGID}: pozwalają na arbitralną zmianę identyfikatorów \code{UID}/\code{GID} procesu,
+    \item \code{CAP_SYS_ADMIN}: szeroki zestaw uprawnień administracyjnych obejmujący m.in. montowanie systemów plików i manipulację przestrzeniami nazw,
+    \item \code{CAP_SYS_PTRACE}: zezwala na śledzenie i modyfikację pamięci innych procesów, co umożliwia przejęcie ich kontekstu uprawnień.
+\end{itemize}
+
+Lokalne przejęcie wyższych lub innych uprawnień dzieli się na dwie główne kategorie:
+\begin{itemize}
+    \item \textbf{Eskalacja pozioma (\textit{horizontal privilege escalation}):} przejście pomiędzy równorzędnymi kontami nieuprzywilejowanymi (\code{user1 -> user2}). Nie rozszerza bezpośrednio klasy przywilejów w systemie i nie znosi barier DAC chroniących \code{/etc/shadow}, może jednak stanowić krok pośredni w łańcuchu ataku, gdy drugie konto np. należy do grupy uprzywilejowanej, przechowuje dane uwierzytelniające lub jest podatne na eskalację pionową.
+    \item \textbf{Eskalacja pionowa (\textit{vertical privilege escalation}):} podniesienie poziomu uprawnień do kontekstu administracyjnego lub warstwy o wyższym zaufaniu. Obejmuje przejście użytkownika lokalnego do \code{root}, ucieczkę z odizolowanego kontenera na system gospodarza oraz przełamanie granicy przestrzeni jądra.
+\end{itemize}
+
+Relacje warstw systemu, badanych wektorów oraz chronionej bazy haseł zobrazowano na Rysunku \ref{fig:privilege-layers}.
+
+\TikzFigure[0.95]{theory/privilege_layers.tex}{Warstwy uprawnień i izolacji w systemie Linux a wektory eskalacji w kontekście ochrony \texttt{/etc/shadow}.}{fig:privilege-layers}
+
 \section{Izolacja kontenerów i przestrzeń jądra}\label{sec:kontenery-jadro}
+
+W przeciwieństwie do pełnej wirtualizacji sprzętowej, w której maszyna wirtualna posiada własne jądro systemu operacyjnego, kontenery w systemie Linux stanowią odizolowaną grupę procesów w przestrzeni użytkownika (\textit{Ring 3}), uruchamianych bezpośrednio na systemie gospodarza i współdzielących jego jądro. Ich izolacja opiera się przede wszystkim na dwóch mechanizmach jądra: przestrzeniach nazw (\textit{namespaces}) oraz grupach kontrolnych (\textit{cgroups}).
+
+Mechanizm \code{namespaces} wirtualizuje wybrane zasoby globalne tak, aby procesy wewnątrz kontenera widziały ich odseparowaną instancję \cite[namespaces(7)]{linux-man-pages}. Podstawowe znaczenie mają przestrzenie: \code{pid} (drzewo procesów), \code{mnt} (punkty montowania i widok systemu plików), \code{net} (interfejsy i stos sieciowy), \code{ipc} (komunikacja międzyprocesowa), \code{uts} (nazwa hosta), \code{cgroup} (widok hierarchii grup kontrolnych) oraz \code{user} (odwzorowanie identyfikatorów \code{UID}/\code{GID}). Z perspektywy ochrony bazy haseł krytyczna jest przestrzeń \code{user}: jeżeli nie jest aktywna, proces posiadający \code{UID 0} wewnątrz kontenera zachowuje z punktu widzenia jądra hosta uprawnienia \code{UID 0} także wobec zasobów hosta zamontowanych do kontenera. Uzupełnieniem izolacji są grupy kontrolne (\code{cgroups} w wersji v1 i v2), które ograniczają zużycie zasobów obliczeniowych (czas procesora, pamięć operacyjną, liczbę procesów) oraz kontrolują dostęp do urządzeń blokowych i znakowych \cite[cgroups(7)]{linux-man-pages}. Do najczęstszych błędów prowadzących do ucieczki z kontenera należą uruchomienie w trybie \mbox{\code{--privileged}} (wyłączającym większość barier i nadającym pełen zestaw capabilities), pozostawienie nadmiarowych uprawnień takich jak \code{CAP_SYS_ADMIN} lub \code{CAP_SYS_MODULE}, a także udostępnienie kontenerowi wrażliwych zasobów gospodarza, w szczególności katalogu głównego \code{/}, systemu plików \code{/proc} lub gniazda demona kontenerów.
+
+Najniższą granicę zaufania w systemie wyznacza sprzętowy podział na nieuprzywilejowaną przestrzeń użytkownika (\textit{Ring 3}) oraz uprzywilejowaną przestrzeń jądra (\textit{Ring 0}). Procesy w \textit{Ring 3} mogą komunikować się z jądrem wyłącznie poprzez zdefiniowany interfejs wywołań systemowych (\code{syscall}), który weryfikuje poprawność argumentów i uprawnienia wywołującego \cite{kerrisk-tlpi}. Wewnątrz jądra każdy proces reprezentowany jest przez strukturę \code{task_struct}, utrzymującą wskaźnik na strukturę poświadczeń \code{struct cred} zawierającą m.in. pola \code{uid}, \code{euid}, \code{suid}, \code{fsuid} oraz maski capabilities.
+
+Podatności w kodzie jądra mogą prowadzić do przełamania izolacji na dwa zasadnicze sposoby:
+\begin{itemize}
+    \item \textbf{Błędy logiki i wyścigi (\textit{race conditions}) w podsystemach jądra:} proces z \textit{Ring 3} nie musi wykonywać własnego kodu w \textit{Ring 0}, lecz wykorzystuje błąd obsługi pamięci (np. \textit{Copy-on-Write} lub \textit{page cache}), zmuszając jądro do zapisu w pliku otwartym tylko do odczytu. Pozwala to zmodyfikować chronione pliki (np. dopisać konto \code{UID 0} w \mbox{\code{/etc/passwd}} lub podmienić binarkę \code{SUID}) i uzyskać powłokę \code{root} w \textit{Ring 3}.
+    \item \textbf{Uszkodzenia pamięci jądra (\textit{memory corruption}):} błędy przepełnienia bufora lub \textit{use-after-free} umożliwiają przejęcie sterowania w \textit{Ring 0} albo nadpisanie pól \code{struct cred}, nadając procesowi kontekst \code{root} z pominięciem kontroli DAC i polityk przestrzeni użytkownika.
+\end{itemize}
 
 \section{Architektura i ochrona systemowej bazy haseł}\label{sec:ochrona-bazy-hasel}
 
+Systemowa baza lokalnych kont użytkowników podzielona jest na dwa pliki w katalogu \code{/etc}. Plik \code{/etc/passwd} (\code{0644 root:root}) przechowuje jawne metadane konta: nazwę, znacznik \code{x}, numeryczne \code{UID} i \code{GID}, pole GECOS, katalog domowy oraz powłokę \cite[passwd(5)]{linux-man-pages}. Właściwe skróty haseł i politykę ich ważności zawiera plik \code{/etc/shadow}, którego domyślne uprawnienia zależą od dystrybucji: najczęściej \code{0640 root:shadow} w rodzinie Debian/Ubuntu bądź \code{0600 root:root} lub \code{0000 root:root} m.in. w Arch Linux i rodzinie RHEL/Fedora \cite[shadow(5)]{linux-man-pages}; analogicznie hasła grup przechowuje \code{/etc/gshadow}. Przykładową zawartość obu plików przedstawia Listing \ref{lst:passwd-shadow}.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[style=terminal, caption={Przykładowe rekordy w plikach \texttt{/etc/passwd} i \texttt{/etc/shadow}}, label={lst:passwd-shadow}]
+# /etc/passwd (0644 root:root)
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+user1:x:1000:1000:User One:/home/user1:/bin/bash
+
+# /etc/shadow (0640 root:shadow)
+root:$y$j9T$SaltRoot...$RootHash:19900:0:99999:7:::
+daemon:*:19850:0:99999:7:::
+user1:$6$SaltUser1$Hash...:19920:0:90:7:14::
+\end{lstlisting}
+\end{minipage}
+
+Każdy wiersz w \code{/etc/shadow} składa się z dziewięciu pól rozdzielonych dwukropkiem, których znaczenie zestawiono w Tabeli \ref{tab:shadow-fields}.
+
+\begin{table}[H]
+  \centering
+  \caption{Struktura rekordu w pliku \texttt{/etc/shadow}}\label{tab:shadow-fields}
+  \tablefont
+  \begin{tabularx}{\linewidth}{L{1.0cm} L{3.6cm} Y}
+    \toprule
+    \hcell{Pole} & \hcell{Nazwa} & \hcell{Funkcja i wartości specjalne} \\
+    \midrule
+    1 & Nazwa konta & Nazwa (login) użytkownika odpowiadająca wpisowi w \code{/etc/passwd} \\
+    2 & Skrót hasła & Zakodowany skrót w formacie modularnym (identyfikator algorytmu, opcjonalne parametry, sól i właściwy skrót); znaki \code{*}, \code{!} lub \code{!!} blokują logowanie hasłem \\
+    3 & Ostatnia zmiana & Liczba dni od epoki Uniksa do ostatniej zmiany hasła \\
+    4 & Minimalny wiek & Minimalna liczba dni przed kolejną zmianą hasła (\code{0} oznacza brak ograniczenia) \\
+    5 & Maksymalny wiek & Liczba dni ważności hasła przed wymuszeniem zmiany \\
+    6 & Ostrzeżenie & Liczba dni przed wygaśnięciem, od której użytkownik otrzymuje komunikat \\
+    7 & Nieaktywność & Liczba dni po wygaśnięciu hasła, po których konto zostaje zablokowane \\
+    8 & Wygaśnięcie konta & Bezwzględna data blokady konta wyrażona w dniach od epoki Uniksa \\
+    9 & Pole zarezerwowane & Zarezerwowane do przyszłych rozszerzeń systemu \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Drugie pole \code{/etc/shadow} ma format modularny \code{$id$[parametry$]salt$hash}, gdzie \code{id} określa algorytm skrótu, opcjonalne \code{parametry} definiują jego koszt obliczeniowy, \code{salt} stanowi unikalną losową sól eliminującą ataki tablic tęczowych, a \code{hash} to wynikowy skrót hasła \cite{libxcrypt-crypt}. Współczesne dystrybucje wykorzystują przede wszystkim następujące algorytmy:
+\begin{itemize}
+    \item \code{$6$} (\code{SHA-512-crypt}): wielorundowa funkcja skrótu obciążająca wyłącznie procesor, relatywnie podatna na przyspieszanie na układach GPU,
+    \item \code{$2b$} / \code{$2y$} (\code{bcrypt}): funkcja o regulowanym koszcie czasowym i niewielkim, stałym zapotrzebowaniu na pamięć,
+    \item \code{$y$} (\code{yescrypt}): współczesna funkcja pamięciowo-trudna (\textit{memory-hard}), znacząco podnosząca koszt łamania haseł z wykorzystaniem kart graficznych (GPU) oraz specjalizowanych układów scalonych (ASIC).
+\end{itemize}
+
+Mimo zastosowania silnych funkcji skrótu, utrata poufności \code{/etc/shadow} stanowi krytyczne zagrożenie: przenosi atak z kontrolowanego środowiska systemu operacyjnego (gdzie obowiązują opóźnienia, limity błędnych logowań i rejestracja zdarzeń) do nieograniczonego łamania haseł w trybie offline. Z kolei utrata integralności \code{/etc/passwd} lub \code{/etc/shadow} pozwala napastnikowi dopisać nowe konto o \code{UID 0} lub podmienić skrót hasła istniejącego konta uprzywilejowanego.
+
+W prawidłowo skonfigurowanym systemie procesy nieuprzywilejowane weryfikują hasło bez bezpośredniego wglądu w plik \code{/etc/shadow}. Odpowiada za to architektura \textit{Pluggable Authentication Modules} (PAM) oraz moduł \code{pam_unix}, który w przypadku procesu nieposiadającego praw odczytu deleguje weryfikację do programu \code{unix_chkpwd} oznaczonego bitem \code{SGID shadow} (lub \code{SUID root}). Program ten odczytuje rekord wyłącznie dla wywołującego użytkownika i zwraca wynik logiczny, nie ujawniając zawartości bazy haseł. Natomiast zmiana hasła realizowana jest przez narzędzie \code{passwd} (\code{SUID root}), modyfikujące \code{/etc/shadow} w kontrolowany sposób. Przepływ ten wraz ze skutkami nieuprawnionego dostępu oraz udanej eskalacji przedstawiono na Rysunku \ref{fig:pam-shadow-flow}.
+
+\TikzFigure[0.95]{theory/pam_shadow_flow.tex}{Ścieżki dostępu do systemowej bazy haseł \texttt{/etc/shadow}: uwierzytelnianie przez PAM, odmowa dla procesu nieuprzywilejowanego oraz obejście po eskalacji uprawnień.}{fig:pam-shadow-flow}
+
 \section{Mechanizmy obronne i prewencja eskalacji}\label{sec:mechanizmy-obronne}
 
+Skuteczna ochrona systemowej bazy haseł wymaga podejścia warstwowego (\textit{defense-in-depth}), ponieważ pojedyncze zabezpieczenie (np. same prawa pliku \code{0640}) przestaje działać w momencie przełamania niższej warstwy systemu:
+\begin{itemize}
+    \item \textbf{Utwardzanie przestrzeni użytkownika (Studium 1--2):} egzekwowanie zasady najmniejszych uprawnień, ograniczanie liczby plików z bitami \code{SUID}/\code{SGID}, restrykcyjne reguły w \code{/etc/sudoers} (eliminacja masek wieloznacznych i nieograniczonego \code{NOPASSWD}), stosowanie praw \code{0700} lub \code{0750} dla katalogów domowych oraz montowanie partycji zapisywalnych przez użytkowników z opcjami \code{nosuid,nodev,noexec}.
+    \item \textbf{Izolacja kontenerów (Studium 3):} uruchamianie procesów z nieuprzywilejowanym \code{UID}, rezygnacja z trybu \mbox{\code{--privileged}}, odbieranie wszystkich domyślnych capabilities (\mbox{\code{--cap-drop=ALL}}) z nadawaniem wyłącznie niezbędnych wyjątków, włączanie \code{user namespaces} (tryb \textit{rootless}), montowanie głównego systemu plików w trybie tylko do odczytu oraz blokowanie montowania gniazd demona i wrażliwych ścieżek hosta.
+    \item \textbf{Filtrowanie wywołań systemowych i obowiązkowa kontrola dostępu:} mechanizm \code{seccomp-bpf} ogranicza zbiór wywołań \code{syscall} dostępnych dla procesu lub kontenera, redukując powierzchnię ataku na jądro \cite[seccomp(2)]{linux-man-pages}. Równolegle moduły bezpieczeństwa jądra (\textit{Linux Security Modules}, LSM), takie jak \code{SELinux} czy \code{AppArmor}, wymuszają polityki obowiązkowej kontroli dostępu (MAC), które mogą zablokować dostęp do \mbox{\code{/etc/shadow}} nawet procesowi działającemu jako \code{UID 0} \cite{kernel-lsm}.
+    \item \textbf{Mitygacje na poziomie jądra (Studium 4):} sprzętowe i pamięciowe zabezpieczenia takie jak \code{KASLR} (losowanie układu przestrzeni adresowej jądra), \code{SMEP} (blokada wykonywania kodu z przestrzeni użytkownika w trybie jądra) oraz \code{SMAP} (blokada niekontrolowanego dostępu jądra do pamięci użytkownika) utrudniają wykorzystanie błędów uszkodzenia pamięci i modyfikacji \code{struct cred}. Nie zatrzymują one jednak błędów logiki ani wyścigów w podsystemach pamięci czy systemu plików (takich jak podatności \textit{Copy-on-Write}). W obu tych przypadkach kluczową ochronę zapewniają przede wszystkim regularne aktualizacje jądra, ograniczanie interfejsów informacyjnych (\code{kernel.kptr_restrict}, \code{kernel.dmesg_restrict}), ograniczanie nieuprzywilejowanego dostępu do eBPF oraz \code{user namespaces} (poza hostami wymagającymi kontenerów \textit{rootless}), a także monitorowanie integralności plików krytycznych.
+\end{itemize}
+
+Zestawienie wybranych mechanizmów obronnych, warstwy ich działania, powiązanych studiów przypadku oraz wpływu na ochronę \mbox{\code{/etc/shadow}} przedstawiono w Tabeli \ref{tab:mechanizmy-obronne}.
+
+\begin{table}[H]
+  \centering
+  \caption{Mechanizmy obronne a ochrona systemowej bazy haseł w poszczególnych warstwach systemu}\label{tab:mechanizmy-obronne}
+  \tablefont
+  \begin{tabularx}{\linewidth}{L{3.5cm} L{2.8cm} L{2.5cm} Y}
+    \toprule
+    \hcell{Mechanizm obronny} & \hcell{Warstwa systemu} & \hcell{Studium przypadku} & \hcell{Wpływ na ochronę bazy haseł} \\
+    \midrule
+    Restrykcyjne prawa DAC i katalogów domowych & Przestrzeń użytkownika & SP1 & Izoluje pliki użytkowników i utrzymuje barierę przed odczytem \mbox{\code{/etc/shadow}} \\
+    Audyt \code{SUID}/\code{SGID}, \code{sudoers}, \code{nosuid} & Przestrzeń użytkownika & SP2 & Eliminuje ścieżki uzyskania \code{UID 0} i dostępu do \code{/etc/shadow} \\
+    \mbox{\code{--cap-drop=ALL}}, \code{userns}, brak \mbox{\code{--privileged}} & Konteneryzacja & SP3 & Zapobiega przełamaniu izolacji i zamontowaniu lub odczytowi \mbox{\code{/etc/shadow}} hosta \\
+    Polityki MAC (\code{SELinux} / \code{AppArmor}) & Jądro (LSM) & SP2, SP3, SP4 & Ogranicza dostęp do \code{/etc/shadow} niezależnie od posiadania \code{UID 0} \\
+    Filtrowanie \code{seccomp-bpf} & Interfejs \code{syscall} & SP3, SP4 & Blokuje podatne wywołania systemowe wykorzystywane przy ucieczkach i exploitach jądra \\
+    \code{KASLR}, \code{SMEP}/\code{SMAP}, aktualizacje jądra & Przestrzeń jądra & SP4 & Utrudnia nadpisanie \code{struct cred} oraz usuwa błędy logiki omijające DAC \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
