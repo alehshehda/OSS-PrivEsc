@@ -1,0 +1,83 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc
+\begin{tikzpicture}
+  % --- 4 aktorzy w równych odstępach (5.2 cm) ---
+  \node[seqactor, minimum width=3.6cm, minimum height=1.0cm] (a1) at (0, 0) {%
+    \textbf{Proces w kontenerze}\\
+    \texttt{/tmp/vfs\_handle\_audit}%
+  };
+  \node[seqactor, minimum width=3.6cm, minimum height=1.0cm] (a2) at (5.2, 0) {%
+    \textbf{Filtr \texttt{seccomp-bpf}}\\
+    Brama \texttt{syscall}%
+  };
+  \node[seqactor, minimum width=3.8cm, minimum height=1.0cm] (a3) at (10.4, 0) {%
+    \textbf{Jądro: \texttt{capable()}}\\
+    Test w \texttt{init\_user\_ns}%
+  };
+  \node[seqactor, minimum width=3.6cm, minimum height=1.0cm] (a4) at (15.6, 0) {%
+    \textbf{VFS / \texttt{ext4} hosta}\\
+    \texttt{inode=2} (\texttt{/etc/shadow})%
+  };
+
+  % --- Pionowe linie życia ---
+  \foreach \a in {a1,a2,a3,a4} {
+    \draw[lifeline] (\a.south) -- (\a.south |- 0,-9.35);
+  }
+
+  % --- Warstwa 1: Zasada najmniejszych uprawnień ---
+  \node[anchor=west, font=\scriptsize\bfseries, text=acadInk, fill=white, inner sep=2pt]
+    at (-1.8, -1.05) {Warstwa 1: Odebranie przywilejów (\texttt{-{}-cap-drop=ALL -{}-user 1000:1000})};
+
+  \draw[->, thick, densely dashed, draw=acadRed] (a1 |- 0,-1.80) --
+    node[flowlabel, above=2pt, text=acadRed] {1) \texttt{open\_by\_handle\_at(3, ...)}}
+    (a2 |- 0,-1.80);
+
+  \draw[ctrl] (a2 |- 0,-2.50) --
+    node[flowlabel, above=2pt, text=acadMuted] {2) Brak \texttt{CAP\_DAC\_READ\_SEARCH}}
+    (a3 |- 0,-2.50);
+
+  \draw[->, thick, draw=acadBlue] (a3 |- 0,-3.20) --
+    node[flowlabel, pos=0.75, above=2pt, text=acadBlue] {3) Odmowa \texttt{EPERM (errno=1)}}
+    (a1 |- 0,-3.20);
+
+  % --- Separator 1 / 2 ---
+  \draw[densely dotted, acadMuted] (-1.8, -3.75) -- (17.4, -3.75);
+
+  % --- Warstwa 2: Jawne filtrowanie seccomp-bpf ---
+  \node[anchor=west, font=\scriptsize\bfseries, text=acadInk, fill=white, inner sep=2pt]
+    at (-1.8, -4.15) {Warstwa 2: Profil \texttt{seccomp-deny-fhandle.json} (mimo \texttt{-{}-cap-add=DAC\_READ\_SEARCH})};
+
+  \draw[->, thick, densely dashed, draw=acadRed] (a1 |- 0,-4.95) --
+    node[flowlabel, above=2pt, text=acadRed] {1) \texttt{open\_by\_handle\_at(3, ...)}}
+    (a2 |- 0,-4.95);
+
+  \draw[->, thick, draw=acadBlue] (a2 |- 0,-5.65) --
+    node[flowlabel, above=2pt, text=acadBlue] {2) \texttt{SCMP\_ACT\_ERRNO} (\texttt{EPERM})}
+    (a1 |- 0,-5.65);
+
+  % --- Separator 2 / 3 ---
+  \draw[densely dotted, acadMuted] (-1.8, -6.20) -- (17.4, -6.20);
+
+  % --- Warstwa 3: Izolacja userns-remap ---
+  \node[anchor=west, font=\scriptsize\bfseries, text=acadInk, fill=white, inner sep=2pt]
+    at (-1.8, -6.60) {Warstwa 3: Przestrzeń użytkownika \texttt{userns-remap} (\texttt{0 -> 100000}, aktywne \texttt{Cap})};
+
+  \draw[->, thick, densely dashed, draw=acadRed] (a1 |- 0,-7.40) --
+    node[flowlabel, above=2pt, text=acadRed] {1) \texttt{open\_by\_handle\_at(3, ...)}}
+    (a2 |- 0,-7.40);
+
+  \draw[flow] (a2 |- 0,-8.10) --
+    node[flowlabel, above=2pt] {2) Przepuszczenie (Cap w \texttt{user\_ns})}
+    (a3 |- 0,-8.10);
+
+  \draw[->, thick, draw=acadBlue] (a3 |- 0,-8.80) --
+    node[flowlabel, pos=0.75, above=2pt, text=acadBlue] {3) Brak w \texttt{init\_user\_ns} (\texttt{EPERM})}
+    (a1 |- 0,-8.80);
+
+  % --- Zwięzła legenda pod liniami życia ---
+  \draw[flow] (-0.4, -9.85) -- (0.4, -9.85)
+    node[right=3pt, font=\scriptsize, text=acadInk] {Przepływ dopuszczony przez bramę};
+  \draw[->, thick, densely dashed, draw=acadRed] (6.4, -9.85) -- (7.2, -9.85)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Zablokowana próba wywołania};
+  \draw[->, thick, draw=acadBlue] (12.4, -9.85) -- (13.2, -9.85)
+    node[right=3pt, font=\scriptsize, text=acadBlue] {Odmowa jądra (\texttt{EPERM})};
+\end{tikzpicture}

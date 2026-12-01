@@ -54,7 +54,6 @@
     \clearpage\phantomsection
     \pagestyle{bibstyle}
     \addcontentsline{toc}{chapter}{\bibname}
-    \nocite{*}
     \bibliographystyle{bib/plabbrv-fixed}
     \bibliography{bib/references}
 \fi
@@ -76,6 +75,7 @@
 \ifshowappendices
     \StartAppendices
     \pagestyle{mainstyle}
+    \input{appendices/a_cs3_kod_zrodlowy}
 \fi
 
 \end{document}

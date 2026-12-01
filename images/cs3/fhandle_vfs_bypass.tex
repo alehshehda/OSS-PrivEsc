@@ -1,0 +1,111 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds,shapes.multipart
+\begin{tikzpicture}
+  % --- Wiersz 1: Ścieżka standardowa oraz blokada trawersowania przez barierę VFS ---
+  \node[splitcard, text width=4.1cm, minimum height=2.35cm] (c_proc) at (0, 0) {%
+    \textbf{Proces w kontenerze}
+    \nodepart{second}
+    \texttt{UID 0} (\texttt{init\_user\_ns})\\
+    \texttt{CAP\_DAC\_READ\_SEARCH}\\
+    \texttt{CAP\_DAC\_OVERRIDE}%
+  };
+
+  \node[splitcard_accent, text width=4.4cm, minimum height=2.35cm, right=5.3cm of c_proc] (vfs_norm) {%
+    \textbf{Bariera VFS: \texttt{path\_init()}}
+    \nodepart{second}
+    Start od \texttt{current->fs->root}\\
+    Granica \texttt{pivot\_root(2)}\\
+    Izolacja \texttt{mnt\_namespace}%
+  };
+
+  \node[splitcard, text width=4.2cm, minimum height=2.35cm, right=5.3cm of vfs_norm] (fs_ovl) {%
+    \textbf{Kontenerowy \texttt{OverlayFS}}
+    \nodepart{second}
+    Lokalny \texttt{/etc/shadow}\\
+    Wpis \texttt{root:*:...}\\
+    Brak konta \texttt{cs3user}%
+  };
+
+  % --- Wiersz 2: Przełamanie izolacji przez open_by_handle_at(2) ---
+  \node[splitcard, text width=4.1cm, minimum height=2.35cm, below=1.65cm of c_proc] (c_hosts) {%
+    \textbf{Plik \texttt{/etc/hosts}}
+    \nodepart{second}
+    Bind mount z hosta (\texttt{252:0})\\
+    Deskryptor \texttt{mount\_fd = 3}\\
+    Superblok \texttt{ext4} hosta%
+  };
+
+  \node[splitcard, text width=4.4cm, minimum height=2.35cm, right=5.3cm of c_hosts] (vfs_fh) {%
+    \textbf{VFS: \texttt{do\_handle\_open()}}
+    \nodepart{second}
+    Test \texttt{CAP\_DAC\_READ\_SEARCH}\\
+    \texttt{ext4\_fh\_to\_dentry(ino=2)}\\
+    Zwraca \texttt{host\_root\_fd = 4}%
+  };
+
+  \node[splitcard, draw=acadRed, rectangle split part fill={acadRed!8, white}, text width=4.2cm, minimum height=2.35cm, right=5.3cm of vfs_fh] (fs_host) {%
+    \textbf{System \texttt{ext4} hosta (\texttt{/})}
+    \nodepart{second}
+    Katalog \texttt{/} (\texttt{EXT4\_ROOT\_INO=2})\\
+    Prawdziwy \texttt{/etc/shadow} hosta\\
+    Odczyt i zapis (\texttt{O\_WRONLY})%
+  };
+
+  % --- Strefy zaufania (Rule A & Rule C) ---
+  \coordinate (top_pad) at ($(c_proc.north)+(0,0.68cm)$);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(c_proc)(c_hosts)(top_pad), inner sep=9pt] (z_cont) {};
+    \node[zone, fit=(vfs_norm)(vfs_fh)(top_pad -| vfs_norm), inner sep=9pt] (z_kern) {};
+    \node[zone, fit=(fs_ovl)(fs_host)(top_pad -| fs_ovl), inner sep=9pt] (z_fs) {};
+  \end{scope}
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_cont.north) {KONTENER (RING 3)};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_kern.north) {JĄDRO LINUX (RING 0)};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_fs.north) {SYSTEMY PLIKÓW};
+
+  % --- Wiersz 1 (góra): legalny odczyt lokalny ---
+  \draw[flow] ([yshift=0.40cm]c_proc.east) --
+    node[flowlabel, above=2pt] {\texttt{open("/etc/shadow")}}
+    ([yshift=0.40cm]vfs_norm.west);
+
+  \draw[flow] ([yshift=0.40cm]vfs_norm.east) --
+    node[flowlabel, above=2pt] {Lokalny zasób kontenera}
+    ([yshift=0.40cm]fs_ovl.west);
+
+  % --- Wiersz 1 (dół): próba wyjścia ścieżką -> zatrzymana przez mechanizm obronny ---
+  \draw[->, thick, densely dashed, draw=acadRed] ([yshift=-0.40cm]c_proc.east) --
+    node[flowlabel, below=2pt, text=acadRed] {\texttt{open("/../../../etc/shadow")}}
+    ([yshift=-0.40cm]vfs_norm.west);
+
+  \draw[->, thick, draw=acadBlue] ([yshift=-0.40cm]vfs_norm.east) --
+    node[flowlabel, align=center, below=2pt, text=acadBlue] {Blokada \texttt{pivot\_root(2)}\\(brak wyjścia)}
+    ([yshift=-0.40cm]fs_ovl.west);
+
+  % --- Przejście do wektora obejścia ---
+  \draw[flow] ([xshift=-0.85cm]c_proc.south) --
+    node[flowlabel, right=3pt] {\texttt{open("/etc/hosts")}}
+    ([xshift=-0.85cm]c_hosts.north);
+
+  % --- Wiersz 2: udane przełamanie izolacji ---
+  \draw[alert] (c_hosts.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\texttt{open\_by\_handle\_at(3, ino=2)}}
+    node[flowlabel, below=2pt, text=acadMuted] {Przeciek superbloku \texttt{ext4}}
+    (vfs_fh.west);
+
+  \draw[alert] (vfs_fh.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\texttt{openat(4, "etc/shadow")}}
+    node[flowlabel, below=2pt, text=acadMuted] {Ominięcie \texttt{mnt} (\texttt{UID 0})}
+    (fs_host.west);
+
+  % --- Czteroelementowa legenda spójna z Rozdziałem 2 ---
+  \coordinate (leg_y) at ($(z_cont.south)+(0,-0.65cm)$);
+  \draw[flow] (1.6,0 |- leg_y) -- (2.4,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadInk] {Legalny przepływ};
+  \draw[->, thick, draw=acadBlue] (6.4,0 |- leg_y) -- (7.2,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadBlue] {Mechanizm obronny};
+  \draw[->, thick, densely dashed, draw=acadRed] (11.6,0 |- leg_y) -- (12.4,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Nieudane przełamanie};
+  \draw[alert] (17.2,0 |- leg_y) -- (18.0,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Przełamanie};
+\end{tikzpicture}
