@@ -1,6 +1,6 @@
 \chapter{Kod źródłowy dla Studium przypadku 3}\label{app:cs3-kod}
 
-Poniższy listing prezentuje kompletny kod źródłowy narzędzia diagnostycznego w języku C (\code{/tmp/vfs_handle_audit.c}), wykorzystanego w Rozdziale \ref{ch:cs3-breakout} do weryfikacji izolacji przestrzeni nazw montowania (\code{mnt}) wobec wywołania systemowego \code{open_by_handle_at(2)} oraz testowania trzech warstw mitygacji na obrazie \code{cs3-audit:latest}.
+Poniższy listing prezentuje kompletny kod źródłowy programu w języku C (\code{/tmp/vfs_handle_audit.c}), wykorzystanego w Rozdziale \ref{ch:cs3-breakout} do weryfikacji izolacji przestrzeni nazw montowania (\code{mnt}) wobec wywołania systemowego \code{open_by_handle_at(2)} oraz testowania trzech warstw mitygacji na obrazie \code{cs3-audit:latest}.
 
 \begin{lstlisting}[style=code, language=C, caption={Kompletny kod źródłowy audytora granicy VFS (\texttt{vfs\_handle\_audit.c})}, label={lst:cs3-audit-code}]
 #define _GNU_SOURCE

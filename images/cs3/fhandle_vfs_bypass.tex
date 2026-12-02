@@ -78,15 +78,11 @@
     node[flowlabel, above=2pt, text=acadRed] {\texttt{open("/../../../etc/shadow")}}
     ([yshift=-0.45cm]vfs_norm.west);
 
-  \coordinate (trav_exit) at ([yshift=-0.45cm]vfs_norm.east);
-  \coordinate (trav_turn) at ($(trav_exit)+(1.15cm,0)$);
-  \coordinate (trav_target) at ([yshift=0.55cm]fs_host.west);
-  \coordinate (trav_elbow) at (trav_turn |- trav_target);
-
   \draw[->, thick, densely dashed, draw=acadRed]
-    (trav_exit) -- (trav_turn) -- (trav_elbow) -- (trav_target);
-  \node[flowlabel, align=center, above=3pt, text=acadRed]
-    at ($(trav_elbow)!0.48!(trav_target)$) {Zablokowane (\texttt{pivot\_root(2)})};
+    ([yshift=-0.45cm]vfs_norm.east)
+    to[out=0, in=180, looseness=0.85]
+    node[flowlabel, midway, align=center, text=acadRed] {Zablokowane\\(\texttt{pivot\_root(2)})}
+    ([yshift=0.55cm]fs_host.west);
 
   % --- Przejście do wektora obejścia ---
   \draw[flow] ([xshift=-0.85cm]c_proc.south) --
