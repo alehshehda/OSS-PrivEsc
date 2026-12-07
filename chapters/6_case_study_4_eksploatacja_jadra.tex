@@ -196,10 +196,10 @@ Przełamanie granicy \textit{Ring 3 / Ring 0} za pośrednictwem podsystemu \text
 \section{Mitygacja podatności i weryfikacja zabezpieczeń}\label{sec:cs4-mitygacja}
 
 \lead{Poprawka źródłowa w podsystemie potoków jądra Linux}
-Ponieważ błąd \code{CVE-2022-0847} wynika bezpośrednio z logiki zarządzania strukturami jądra w \textit{Ring 0}, jedynym kompletnym sposobem eliminacji jego przyczyny źródłowej jest aktualizacja jądra systemu operacyjnego. Oficjalna łatka opracowana przez Maxa Kellermanna (commit \code{f6dd975583bd} w głównym drzewie jądra Linux, włączony do wydań stabilnych \code{5.16.11}, \code{5.15.25} oraz \code{5.10.102}, a także do dystrybucyjnych jąder Ubuntu począwszy od serii \code{5.15.0-25}) uzupełnia brakującą inicjalizację pola \code{flags} w pliku \code{lib/iov_iter.c} \cite{kellermann-dirtypipe,torvalds-dirtypipe-commit}. Istotę wprowadzonej poprawki przedstawia Listing \ref{lst:cs4-kernel-patch}.
+Ponieważ błąd \code{CVE-2022-0847} wynika bezpośrednio z logiki zarządzania strukturami jądra w \textit{Ring 0}, jedynym kompletnym sposobem eliminacji jego przyczyny źródłowej jest aktualizacja jądra systemu operacyjnego. Oficjalna łatka opracowana przez Maxa Kellermanna (commit \code{9d2231c5d74e} w głównym drzewie jądra Linux, włączony do wydań stabilnych \code{5.16.11}, \code{5.15.25} oraz \code{5.10.102}, a także do dystrybucyjnych jąder Ubuntu począwszy od serii \code{5.15.0-25}) uzupełnia brakującą inicjalizację pola \code{flags} w pliku \code{lib/iov_iter.c} \cite{kellermann-dirtypipe,torvalds-dirtypipe-commit}. Istotę wprowadzonej poprawki przedstawia Listing \ref{lst:cs4-kernel-patch}.
 
 \noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[style=code, language=C, caption={Poprawka inicjalizacji pola \texttt{buf->flags} w funkcjach \texttt{copy\_page\_to\_iter\_pipe()} oraz \texttt{push\_pipe()} (\texttt{lib/iov\_iter.c}, commit \texttt{f6dd975583bd})}, label={lst:cs4-kernel-patch}]
+\begin{lstlisting}[style=code, language=C, caption={Poprawka inicjalizacji pola \texttt{buf->flags} w funkcjach \texttt{copy\_page\_to\_iter\_pipe()} oraz \texttt{push\_pipe()} (\texttt{lib/iov\_iter.c}, commit \texttt{9d2231c5d74e})}, label={lst:cs4-kernel-patch}]
 /* Fragment 1: copy_page_to_iter_pipe() w lib/iov_iter.c */
 buf->ops = &page_cache_pipe_buf_ops;
 buf->flags = 0;          /* wyzerowanie pozostalych flag, w tym PIPE_BUF_FLAG_CAN_MERGE */
