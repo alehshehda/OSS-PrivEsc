@@ -1,0 +1,97 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds,shapes.multipart
+\begin{tikzpicture}
+  % --- Wiersz 1: Jądro niezałatane (5.8 - 5.16.10, np. 5.15.20) ---
+  \node[splitcard, text width=4.2cm, minimum height=2.45cm] (v_splice) at (0, 0) {%
+    \textbf{1. \texttt{splice(fd\_ro, pipe)}}
+    \nodepart{second}
+    \texttt{copy\_page\_to\_iter\_pipe()}\\
+    Brak inicjalizacji \texttt{buf->flags}\\
+    Pozostaje bit \texttt{CAN\_MERGE}%
+  };
+
+  \node[splitcard, text width=4.4cm, minimum height=2.45cm, right=5.0cm of v_splice] (v_write) {%
+    \textbf{2. \texttt{pipe\_write()} (błąd)}
+    \nodepart{second}
+    Test \texttt{flags \& CAN\_MERGE} = 1\\
+    Scalanie danych w tym samym slocie\\
+    Brak ustawienia bitu \texttt{PG\_dirty}%
+  };
+
+  \node[splitcard, text width=4.2cm, minimum height=2.45cm, right=5.0cm of v_write] (v_cache) {%
+    \textbf{Strona w Page Cache}
+    \nodepart{second}
+    Nadpisanie \texttt{/etc/passwd} lub \texttt{SUID}\\
+    Zmiana widoczna dla całego systemu\\
+    Pełna eskalacja do \texttt{UID 0}%
+  };
+
+  % --- Wiersz 2: Jądro po poprawce (commit f6dd975583bd, >= 5.15.25) ---
+  \node[splitcard_accent, text width=4.2cm, minimum height=2.55cm, below=1.85cm of v_splice] (p_splice) {%
+    \textbf{1. \texttt{splice()} po łatce}
+    \nodepart{second}
+    Jawny zapis \texttt{buf->flags = 0}\\
+    Wyczyszczenie \texttt{CAN\_MERGE}\\
+    Strona cache tylko do odczytu%
+  };
+
+  \node[splitcard_accent, text width=4.4cm, minimum height=2.55cm, right=5.0cm of p_splice] (p_write) {%
+    \textbf{2. \texttt{pipe\_write()} (ochrona)}
+    \nodepart{second}
+    Test \texttt{flags \& CAN\_MERGE} = 0\\
+    Zakaz dopisywania do slotu cache\\
+    Alokacja nowego slotu w pierścieniu%
+  };
+
+  \node[splitcard_accent, text width=4.2cm, minimum height=2.55cm, right=5.0cm of p_write] (p_anon) {%
+    \textbf{Izolacja Page Cache}
+    \nodepart{second}
+    Zapis trafia do prywatnej strony potoku\\
+    Strona pliku w Page Cache nienaruszona\\
+    Baza \texttt{/etc/shadow} chroniona%
+  };
+
+  % --- Strefy porównawcze ---
+  \coordinate (top_pad) at ($(v_splice.north)+(0,0.68cm)$);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(v_splice)(p_splice)(top_pad), inner sep=9pt] (z_s1) {};
+    \node[zone, fit=(v_write)(p_write)(top_pad -| v_write), inner sep=9pt] (z_s2) {};
+    \node[zone, fit=(v_cache)(p_anon)(top_pad -| v_cache), inner sep=9pt] (z_s3) {};
+  \end{scope}
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_s1.north) {ETAP PODPIĘCIA STRONY};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_s2.north) {OBSŁUGA ZAPISU DO POTOKU};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_s3.north) {SKUTEK W PAMIĘCI RAM};
+
+  % --- Przepływy w jądrze podatnym ---
+  \draw[alert] (v_splice.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\texttt{write(pipe\_fd, data)}}
+    node[flowlabel, below=2pt, text=acadMuted] {Aktywna flaga z poprzedniego cyklu}
+    (v_write.west);
+
+  \draw[alert] (v_write.east) --
+    node[flowlabel, above=2pt, text=acadRed] {Bezpośredni zapis w RAM}
+    node[flowlabel, below=2pt, text=acadMuted] {Obejście DAC / AppArmor}
+    (v_cache.west);
+
+  % --- Przepływy w jądrze załatanym ---
+  \draw[flow] (p_splice.east) --
+    node[flowlabel, above=2pt] {\texttt{write(pipe\_fd, data)}}
+    node[flowlabel, below=2pt, text=acadMuted] {Flaga wyzerowana przy \texttt{splice}}
+    (p_write.west);
+
+  \draw[->, thick, draw=acadBlue] (p_write.east) --
+    node[flowlabel, above=2pt, text=acadBlue] {\texttt{alloc\_page()} dla potoku}
+    node[flowlabel, below=2pt, text=acadMuted] {Brak modyfikacji pliku}
+    (p_anon.west);
+
+  % --- Legenda ---
+  \coordinate (leg_y) at ($(z_s1.south)+(0,-0.65cm)$);
+  \draw[alert] (2.4,0 |- leg_y) -- (3.2,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Ścieżka podatna (\texttt{< 5.15.25})};
+  \draw[flow] (8.8,0 |- leg_y) -- (9.6,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadInk] {Wywołanie zapisu użytkownika};
+  \draw[->, thick, draw=acadBlue] (15.0,0 |- leg_y) -- (15.8,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadBlue] {Separacja bufora po poprawce};
+\end{tikzpicture}
