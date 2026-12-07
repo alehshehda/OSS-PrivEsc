@@ -120,7 +120,24 @@ cs4user@cs4lab:~$ readelf -h -l /usr/bin/chsh | grep -E 'Magic:|Entry point|LOAD
 \end{lstlisting}
 \end{minipage}
 
-Zestawienie właściwości kluczowych zasobów systemowych względem warunków brzegowych błędu \code{CVE-2022-0847} przedstawiono w Tabeli \ref{tab:cs4-cele-zasoby}.
+Zestawienie właściwości kluczowych zasobów systemowych względem warunków brzegowych błędu \code{CVE-2022-0847} przedstawiono w Tabeli \ref{tab:cs4-cele-zasoby}, natomiast w Tabeli \ref{tab:cs4-stany-bufora} zilustrowano krok po kroku ewolucję pól struktury \code{struct pipe_buffer} oraz zawartości pierwszej linii \code{/etc/passwd} w pamięci \textit{Page Cache} w trakcie hipotetycznego przebiegu Wariantu A (bez naruszania rozmiaru \code{i_size = 1875} B i bez modyfikacji bajtu zerowego).
+
+\begin{table}[H]
+  \centering
+  \caption{Sekwencja zmian pól struktury \texttt{struct pipe\_buffer} i bufora \textit{Page Cache} dla pierwszego wiersza \texttt{/etc/passwd} (Wariant A)}\label{tab:cs4-stany-bufora}
+  \tablefont
+  \begin{tabularx}{\linewidth}{c L{2.5cm} L{2.6cm} L{2.3cm} Y}
+    \toprule
+    \hcell{Krok} & \hcell{Operacja systemowa} & \hcell{Wskaźnik \mbox{\code{buf->page}}} & \hcell{Pole \mbox{\code{buf->flags}}} & \hcell{Stan bufora i efekt w pamięci RAM} \\
+    \midrule
+    1 & Wypełnienie potoku (\mbox{\code{write(2)}}) & Strony anonimowe potoku & \mbox{\code{CAN\_MERGE = 1}} & Alokacja wszystkich 16 slotów pierścienia potoku i zapalenie bitu scalania w każdym wpisie \\
+    2 & Opróżnienie potoku (\mbox{\code{read(2)}}) & Zwolniony slot (\mbox{\code{len = 0}}) & \mbox{\code{CAN\_MERGE = 1}} (pozostałość) & Dane odczytane, lecz pole \mbox{\code{flags}} w zwolnionej strukturze nie zostaje wyzerowane \\
+    3 & \mbox{\code{open(O\_RDONLY)}} +\newline \mbox{\code{splice(1 B)}} przy \mbox{\code{off = 4}} & Strona 0 pliku \mbox{\code{/etc/passwd}} & \mbox{\code{CAN\_MERGE = 1}} (błąd \mbox{\code{iov\_iter.c}}) & Podpięcie strony \textit{Page Cache} (bajt \mbox{\code{0x04 = ':'}}) bez wyzerowania \mbox{\code{buf->flags}} \\
+    4 & Zapis do potoku (\mbox{\code{write(2)}}) & Ta sama strona \mbox{\code{/etc/passwd}} & \mbox{\code{CAN\_MERGE = 1}} & Dopisanie od \mbox{\code{off = 5}}: \mbox{\code{root:x:0:0:root:...}} przechodzi w \mbox{\code{root::0:0:root :...}} (\mbox{\code{i\_size}} bez zmian, \mbox{\code{PG\_dirty = 0}}) \\
+    5 & Odczyt przez PAM (\mbox{\code{su}} / \mbox{\code{login}}) & Wspólny \textit{Page Cache} & Nie dotyczy & Moduł \mbox{\code{pam\_unix}} odczytuje puste pole hasła dla \mbox{\code{root}} i pomija weryfikację w \mbox{\code{/etc/shadow}} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \begin{table}[H]
   \centering
