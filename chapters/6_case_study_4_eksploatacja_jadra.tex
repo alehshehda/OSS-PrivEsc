@@ -2,11 +2,78 @@
 
 \section{Konfiguracja i architektura środowiska}\label{sec:cs4-srodowisko}
 
+Czwarte studium przypadku bada scenariusz lokalnej eskalacji uprawnień bezpośrednio na granicy przestrzeni użytkownika (\textit{Ring 3}) oraz przestrzeni jądra (\textit{Ring 0}) w kontekście ochrony systemowej bazy haseł \code{/etc/shadow}. Stanowisko badawcze uruchomiono w środowisku wirtualnym \code{VMware Workstation Pro} na maszynie o nazwie hosta \code{test} z zainstalowanym systemem operacyjnym Ubuntu 22.04.5 LTS (\code{x86_64}) oraz celowo zainstalowanym podatnym jądrem z linii głównej \code{5.15.20-051520-generic}, przy jednoczesnym zachowaniu standardowego, załatanego jądra dystrybucyjnego w menu rozruchowym GRUB na potrzeby późniejszej weryfikacji mitygacji.
+
+W systemie zdefiniowano konto administracyjne \code{test} (z uprawnieniami \code{sudo}, użyte wyłącznie do konfiguracji stanowiska i zabezpieczenia kopii zapasowych) oraz całkowicie nieuprzywilejowane konto testowe \code{cs4user} (\code{uid=1001}, \code{gid=1001}, brak przynależności do grup \code{sudo}, \code{adm} czy \code{lxd}). Szczegółowe parametry środowiska wraz z aktywnymi mechanizmami ochronnymi jądra zestawiono w Tabeli~\ref{tab:cs4-srodowisko}.
+
+\begin{table}[H]
+  \centering
+  \caption{Parametry środowiska testowego oraz aktywnych zabezpieczeń jądra w Studium przypadku 4}\label{tab:cs4-srodowisko}
+  \tablefont
+  \renewcommand{\arraystretch}{0.90}
+  \begin{tabularx}{\linewidth}{L{4.0cm} Y}
+    \toprule
+    \hcell{Komponent} & \hcell{Konfiguracja i obserwowane parametry} \\
+    \midrule
+    System operacyjny i jądro & Ubuntu 22.04.5 LTS (\code{x86\_64}, host \code{test}), jądro \code{5.15.20-051520-generic} (\code{SMP Feb 5 2022}) \\
+    Konto nieuprzywilejowane & \code{cs4user} (\code{uid=1001}, \code{gid=1001}, \code{groups=1001}) -- brak uprawnień \code{sudo}/\code{lxd} \\
+    Ochrona bazy haseł & \code{/etc/shadow}: \code{0640 root:shadow}; \code{/etc/passwd}: \code{0644 root:root}; cel \code{SUID}: \code{/usr/bin/chsh} (\code{-rwsr-xr-x}, 44\,808 B) \\
+    Sprzętowe ochrony CPU & Aktywne flagi \code{SMEP} oraz \code{SMAP} (\code{/proc/cpuinfo}) \\
+    Ochrony pamięci i \code{sysctl} & Aktywny \code{KASLR} (brak \code{nokaslr} w \code{/proc/cmdline}); \code{kptr\_restrict=1}, \code{dmesg\_restrict=1}, \code{yama.ptrace\_scope=1} \\
+    Obowiązkowa kontrola (MAC) & Moduł \code{AppArmor} załadowany: 39 profili w trybie wymuszania (\textit{enforce mode}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Przed rozpoczęciem prób eksploatacji potwierdzono, że domyślne bariery DAC oraz konfiguracja zabezpieczeń jądra działają prawidłowo: nieuprzywilejowany użytkownik \code{cs4user} nie ma możliwości odczytu pliku \code{/etc/shadow} (\code{Permission denied}), w jądrze włączone są mechanizmy \code{KASLR}, \code{SMEP}, \code{SMAP}, ograniczenia odczytu wskaźników jądra oraz profile \code{AppArmor} (Listing~\ref{lst:cs4-baseline}).
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[style=terminal, basicstyle=\ttfamily\scriptsize\linespread{0.92}\selectfont, aboveskip=0.4em, belowskip=0.4em, caption={Weryfikacja stanu bazowego systemu oraz aktywnych zabezpieczeń na koncie \texttt{cs4user}}, label={lst:cs4-baseline}]
+test@test:~$ uname -a
+Linux test 5.15.20-051520-generic #202202050734 SMP Sat Feb 5 12:38:26 UTC 2022 x86_64 x86_64 x86_64 GNU/Linux
+test@test:~$ grep "" /proc/sys/kernel/kptr_restrict /proc/sys/kernel/dmesg_restrict /proc/sys/kernel/yama/ptrace_scope
+/proc/sys/kernel/kptr_restrict:1
+/proc/sys/kernel/dmesg_restrict:1
+/proc/sys/kernel/yama/ptrace_scope:1
+test@test:~$ grep -oE "\bsmep\b|\bsmap\b" /proc/cpuinfo | sort -u
+smap
+smep
+test@test:~$ cat /proc/cmdline
+BOOT_IMAGE=/vmlinuz-5.15.20-051520-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro
+test@test:~$ sudo aa-status | head -n 4
+apparmor module is loaded.
+39 profiles are loaded.
+39 profiles are in enforce mode.
+cs4user@test:~$ id
+uid=1001(cs4user) gid=1001(cs4user) groups=1001(cs4user)
+cs4user@test:~$ cat /etc/shadow
+cat: /etc/shadow: Permission denied
+cs4user@test:~$ ls -la /usr/bin/chsh
+-rwsr-xr-x 1 root root 44808 Feb  6  2024 /usr/bin/chsh
+\end{lstlisting}
+\end{minipage}
+
 \section{Charakterystyka wektora i analiza podatności}\label{sec:cs4-teoria-podatnosc}
+
+Badanym wektorem jest podatność \textbf{Dirty Pipe} oznaczona identyfikatorem \code{CVE-2022-0847} \cite{kellermann-dirtypipe,mitre-cve-2022-0847}, klasyfikowana w bazie słabości jako \code{CWE-665} (\textit{Improper Initialization}) \cite{mitre-cwe-665} oraz w modelu \textit{MITRE ATT\&CK} jako technika \code{T1068} (\textit{Exploitation for Privilege Escalation}) \cite{mitre-attack-t1068}. Błąd ten występował w jądrach Linux od wersji \code{5.8} do \code{5.16.10} (oraz gałęziach LTS przed \code{5.15.25} i \code{5.10.102}), co obejmuje badane jądro \code{5.15.20}.
+
+\lead{Mechanizm pamięci podręcznej stron (Page Cache) i buforów potoków (pipe)}
+W celu przyspieszenia operacji wejścia/wyjścia jądro Linux buforuje odczytywane bloki plików w pamięci operacyjnej w ramach mechanizmu \textbf{Page Cache}, dzieląc dane na strony o rozmiarze 4\,KiB (\code{PAGE_SIZE = 4096} bajtów). Równolegle komunikacja międzyprocesowa przez potoki nienazwane (\code{pipe(2)}) opiera się na pierścieniowym buforze struktur \code{struct pipe_buffer}, z których każda opisuje pojedynczą stronę pamięci. Aby ograniczyć fragmentację przy wielu małych operacjach zapisu (\code{write(2)}), jądro wykorzystuje flagę \code{PIPE_BUF_FLAG_CAN_MERGE}: jeżeli ostatnio używany bufor potoku ma wolne miejsce i posiada zapaloną tę flagę, kolejne dane są dopisywane do tej samej strony zamiast alokować nową.
+
+\lead{Błąd inicjalizacji w \texttt{lib/iov\_iter.c} i ominięcie kontroli DAC/MAC}
+Przyczyną źródłową \code{CVE-2022-0847} był brak inicjalizacji pola \code{flags} w strukturze \code{struct pipe_buffer} wewnątrz funkcji \code{copy_page_to_iter_pipe()} oraz \code{push_pipe()} w pliku źródłowym \code{lib/iov_iter.c} jądra Linux \cite{kellermann-dirtypipe}:
+\begin{enumerate}
+    \item \textbf{Pozostawienie flagi \code{PIPE_BUF_FLAG_CAN_MERGE}:} nieuprzywilejowany proces może najpierw wypełnić cały pierścień potoku danymi (co zapala flagę \code{PIPE_BUF_FLAG_CAN_MERGE} we wszystkich jego wpisach \code{pipe_buffer}), a następnie opróżnić potok poprzez \code{read(2)}. Same struktury \code{pipe_buffer} są zwalniane częściowo -- ich pole \code{flags} zachowuje ustawiony bit możliwości scalania.
+    \item \textbf{Połączenie strony Page Cache z potokiem przez \code{splice(2)}:} proces otwiera chroniony plik docelowy wyłącznie w trybie do odczytu (\code{O_RDONLY}) -- co jest w pełni dozwolone dla plików takich jak \code{/etc/passwd} (\code{0644}) czy programów z bitem \code{SUID root} (np. \code{/usr/bin/chsh}, \code{4755}) -- i wywołuje \code{splice(2)} z przesunięciem przynajmniej 1 bajtu do potoku. W celu optymalizacji (tryb \textit{zero-copy}) funkcja \code{copy_page_to_iter_pipe()} umieszcza w \code{pipe_buffer} wskaźnik bezpośrednio na stronę jądra w \textit{Page Cache}, lecz nie zeruje pola \code{buf->flags}.
+    \item \textbf{Nieuprawniony zapis do bufora strony:} kolejne wywołanie \code{write(2)} do tego samego potoku sprawdza wyłącznie obecność flagi \code{PIPE_BUF_FLAG_CAN_MERGE} i dopisuje dane użytkownika bezpośrednio do podpiętej strony \textit{Page Cache} w granicach bieżącej strony 4\,KiB (bez przekraczania granicy strony i bez powiększania rozmiaru pliku). Weryfikacja praw dostępu DAC i MAC odbywa się wyłącznie w momencie wywołania \code{open()}, dlatego operacja zapisu do pamięci podręcznej całkowicie omija kontrolę uprawnień systemu plików.
+\end{enumerate}
+
+W przeciwieństwie do podatności typu \textit{memory corruption} (np. przepełnienia sterty jądra czy \textit{use-after-free}), wektor Dirty Pipe nie wymaga poznania adresów przestrzeni jądra ani wykonywania własnego kodu w \textit{Ring 0}. W rezultacie aktywne w środowisku mechanizmy sprzętowe i pamięciowe -- \code{KASLR}, \code{SMEP}, \code{SMAP}, \code{kptr_restrict} oraz domyślne profile \code{AppArmor} -- pozostają całkowicie bezskuteczne wobec tego błędu logiki. Przepływ danych oraz porównanie ścieżki standardowej z obejściem przez \textit{Page Cache} przedstawiono na Rysunku~\ref{fig:cs4-dirtypipe}.
+
+\TikzFigure[0.95]{cs4/dirtypipe_pagecache.tex}{Porównanie standardowej kontroli dostępu DAC/MAC przy zapisie z mechanizmem obejścia w podatności Dirty Pipe (\texttt{CVE-2022-0847}).}{fig:cs4-dirtypipe}
 
 \section{Przebieg eksploatacji i eskalacja uprawnień}\label{sec:cs4-eksploatacja}
 
 \section{Analiza poeksploatacyjna}\label{sec:cs4-analiza-poeksploatacyjna}
 
 \section{Mitygacja podatności i weryfikacja zabezpieczeń}\label{sec:cs4-mitygacja}
-

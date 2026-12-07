@@ -1,0 +1,101 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds,shapes.multipart
+\begin{tikzpicture}
+  % --- Wiersz 1: Standardowa ścieżka zapisu z weryfikacją DAC/MAC ---
+  \node[splitcard, text width=4.1cm, minimum height=2.35cm] (u_norm) at (0, 0) {%
+    \textbf{Proces \texttt{cs4user}}
+    \nodepart{second}
+    \texttt{UID 1001} (\texttt{struct cred})\\
+    Brak grup \texttt{sudo}, \texttt{lxd}\\
+    Próba otwarcia \texttt{O\_WRONLY}%
+  };
+
+  \node[splitcard, text width=4.5cm, minimum height=2.35cm, right=5.1cm of u_norm] (k_dac) {%
+    \textbf{VFS: Kontrola DAC / MAC}
+    \nodepart{second}
+    Test \texttt{inode\_permission()}\\
+    Weryfikacja \texttt{FSUID = 1001}\\
+    Polityka AppArmor (\textit{enforce})%
+  };
+
+  \node[splitcard, text width=4.2cm, minimum height=2.35cm, right=5.1cm of k_dac] (f_prot) {%
+    \textbf{Chronione zasoby}
+    \nodepart{second}
+    \texttt{/etc/shadow} (\texttt{0640 root:shadow})\\
+    \texttt{/etc/passwd} (\texttt{0644 root:root})\\
+    \texttt{/usr/bin/chsh} (\texttt{4755 SUID})%
+  };
+
+  % --- Wiersz 2: Wektor Dirty Pipe (CVE-2022-0847) ---
+  \node[splitcard, text width=4.1cm, minimum height=2.55cm, below=1.85cm of u_norm] (u_pipe) {%
+    \textbf{Bufor potoku (\texttt{pipe})}
+    \nodepart{second}
+    1. Wypełnienie i opróżnienie potoku\\
+    2. Flaga \texttt{PIPE\_BUF\_FLAG\_CAN\_MERGE}\\
+    3. Otwarcie celu jako \texttt{O\_RDONLY}%
+  };
+
+  \node[splitcard, text width=4.5cm, minimum height=2.55cm, right=5.1cm of u_pipe] (k_splice) {%
+    \textbf{\texttt{splice(2)} w \texttt{iov\_iter.c}}
+    \nodepart{second}
+    \texttt{copy\_page\_to\_iter\_pipe()}\\
+    Brak zerowania \texttt{buf->flags}\\
+    Strona cache zachowuje \texttt{CAN\_MERGE}%
+  };
+
+  \node[splitcard, text width=4.2cm, minimum height=2.55cm, right=5.1cm of k_splice] (f_pcache) {%
+    \textbf{Page Cache jądra (RAM)}
+    \nodepart{second}
+    Zbuforowana strona pliku 4\,KiB\\
+    \texttt{write(pipe\_fd)} nadpisuje dane\\
+    Ominięcie kontroli zapisu DAC/MAC%
+  };
+
+  % --- Strefy zaufania ---
+  \coordinate (top_pad) at ($(u_norm.north)+(0,0.68cm)$);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(u_norm)(u_pipe)(top_pad), inner sep=9pt] (z_user) {};
+    \node[zone, fit=(k_dac)(k_splice)(top_pad -| k_dac), inner sep=9pt] (z_kern) {};
+    \node[zone, fit=(f_prot)(f_pcache)(top_pad -| f_prot), inner sep=9pt] (z_pc) {};
+  \end{scope}
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_user.north) {UŻYTKOWNIK (RING 3)};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_kern.north) {JĄDRO LINUX (RING 0)};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_pc.north) {PAGE CACHE / VFS};
+
+  % --- Wiersz 1: odmowa dostępu ---
+  \draw[->, thick, densely dashed, draw=acadRed] (u_norm.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\texttt{open(..., O\_WRONLY)}}
+    (k_dac.west);
+
+  \draw[->, thick, densely dashed, draw=acadRed] (k_dac.east) --
+    node[flowlabel, above=2pt, text=acadRed] {Odmowa \texttt{EACCES (13)}}
+    node[flowlabel, below=2pt, text=acadMuted] {Bariera DAC (\texttt{UID 1001 != 0})}
+    (f_prot.west);
+
+  % --- Przejście do odczytu dozwolonego przez DAC ---
+  \draw[flow] (u_norm.south) --
+    node[flowlabel, right=3pt] {Dozwolony odczyt \texttt{O\_RDONLY}}
+    (u_pipe.north);
+
+  % --- Wiersz 2: ominięcie przez Page Cache ---
+  \draw[alert] (u_pipe.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\texttt{splice(fd\_ro, pipe\_fd, 1)}}
+    node[flowlabel, below=2pt, text=acadMuted] {Błędna inicjalizacja \texttt{buf->flags}}
+    (k_splice.west);
+
+  \draw[alert] (k_splice.east) --
+    node[flowlabel, above=2pt, text=acadRed] {\texttt{write(pipe\_fd, payload)}}
+    node[flowlabel, below=2pt, text=acadMuted] {Zapis w cache bez kontroli praw}
+    (f_pcache.west);
+
+  % --- Legenda spójna z Rozdziałem 2 i 5 ---
+  \coordinate (leg_y) at ($(z_user.south)+(0,-0.65cm)$);
+  \draw[flow] (3.4,0 |- leg_y) -- (4.2,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadInk] {Legalny przepływ};
+  \draw[->, thick, densely dashed, draw=acadRed] (9.2,0 |- leg_y) -- (10.0,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Odmowa dostępu DAC};
+  \draw[alert] (15.4,0 |- leg_y) -- (16.2,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Obejście przez Page Cache};
+\end{tikzpicture}
