@@ -1,0 +1,90 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds,shapes.multipart
+\begin{tikzpicture}
+  % --- Wiersz 1: Przejęcie tożsamości (user1 -> user2) ---
+  \node[splitcard, text width=4.2cm, minimum height=2.35cm] (u1) at (0, 0) {%
+    \textbf{Konto \texttt{user1} (\texttt{UID 1001})}
+    \nodepart{second}
+    Kontrola zmiennej \texttt{PATH}\\
+    \texttt{PATH=/tmp/.bh:\$PATH}\\
+    Ładunek \texttt{/tmp/.bh/backup-helper}%
+  };
+
+  \node[splitcard, text width=4.4cm, minimum height=2.35cm, right=4.6cm of u1] (nb) {%
+    \textbf{\texttt{/usr/local/bin/netbackup}}
+    \nodepart{second}
+    Prawa \texttt{6755} (\texttt{user2:user2})\\
+    \texttt{setresuid}/\texttt{setresgid -> 1002} (\texttt{dash})\\
+    \texttt{system("backup-helper")}%
+  };
+
+  \node[splitcard, text width=4.2cm, minimum height=2.35cm, right=4.6cm of nb] (u2) {%
+    \textbf{Konto \texttt{user2} (\texttt{UID 1002})}
+    \nodepart{second}
+    Przejęta powłoka \texttt{Meterpreter}\\
+    Grupy: \texttt{user2}, \texttt{users}, \texttt{user1}\\
+    Brak udziału w grupie \texttt{shadow}%
+  };
+
+  % --- Wiersz 2: Kontrola VFS/DAC i ochrona /etc/shadow ---
+  \node[splitcard, text width=4.4cm, minimum height=2.35cm, below=2.55cm of nb] (vfs) {%
+    \textbf{Jądro: \texttt{VFS} / \texttt{DAC}}
+    \nodepart{second}
+    Test \texttt{inode\_permission()}\\
+    \texttt{FSUID = 1002} (\texttt{!= 0})\\
+    Konto poza grupą \texttt{shadow}%
+  };
+
+  \node[splitcard_accent, text width=4.2cm, minimum height=2.35cm, right=4.6cm of vfs] (sh) {%
+    \textbf{Baza \texttt{/etc/shadow}}
+    \nodepart{second}
+    Prawa \texttt{0640 root:shadow}\\
+    Skróty haseł chronione\\
+    Brak odczytu i modyfikacji%
+  };
+
+  % --- Strefy zaufania (Rule A & Rule C) ---
+  \coordinate (u_top) at ($(u1.north)+(0,0.68cm)$);
+  \coordinate (k_top) at ($(vfs.north)+(0,0.68cm)$);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(u1)(nb)(u2)(u_top), inner sep=9pt] (z_user) {};
+    \node[zone, fit=(vfs)(sh)(k_top), inner sep=9pt] (z_kern) {};
+  \end{scope}
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_user.north) {PRZESTRZEŃ UŻYTKOWNIKA (RING 3)};
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]z_kern.north) {OCHRONA JĄDRA (RING 0)};
+
+  % --- Wiersz 1: przejęcie PATH i zmiana UID ---
+  \draw[flow] (u1.east) --
+    node[flowlabel, above=2pt] {Uruchomienie \texttt{netbackup}}
+    node[flowlabel, below=2pt, text=acadMuted] {Dziedziczenie \texttt{PATH}}
+    (nb.west);
+
+  \draw[alert] (nb.east) --
+    node[flowlabel, above=2pt, text=acadRed] {Wykonanie jako \texttt{user2}}
+    node[flowlabel, below=2pt, text=acadMuted] {Rozwiązanie z \texttt{/tmp/.bh}}
+    (u2.west);
+
+  % --- Wiersz 2: próba odczytu /etc/shadow w korytarzu między strefami ---
+  \coordinate (corr_y) at ($(z_user.south)!0.42!(z_kern.north)$);
+  \coordinate (corr_mid) at ($(u2.south |- corr_y)!0.5!(vfs.north |- corr_y)$);
+  \draw[->, thick, densely dashed, draw=acadRed]
+    (u2.south) -- (u2.south |- corr_y) -- (vfs.north |- corr_y) -- (vfs.north);
+  \node[flowlabel, text=acadRed] at (corr_mid) {\texttt{open("/etc/shadow", O\_RDONLY)}};
+
+  \draw[->, thick, draw=acadBlue] (vfs.east) --
+    node[flowlabel, above=2pt, text=acadBlue] {Odmowa \texttt{EACCES} (DAC)}
+    node[flowlabel, below=2pt, text=acadMuted] {Bariera utrzymana}
+    (sh.west);
+
+  % --- Legenda spójna z Rozdziałem 2 (Czarny -> Niebieski -> Czerwony przerywany -> Czerwony ciągły) ---
+  \coordinate (leg_y) at ($(z_kern.south)+(0,-0.65cm)$);
+  \draw[flow] (0.5,0 |- leg_y) -- (1.3,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadInk] {Przepływ wywołania};
+  \draw[->, thick, draw=acadBlue] (5.2,0 |- leg_y) -- (6.0,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadBlue] {Blokada DAC};
+  \draw[->, thick, densely dashed, draw=acadRed] (8.8,0 |- leg_y) -- (9.6,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Nieudany dostęp};
+  \draw[alert] (13.0,0 |- leg_y) -- (13.8,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Przejęcie tożsamości (\texttt{user2})};
+\end{tikzpicture}

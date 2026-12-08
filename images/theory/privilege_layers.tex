@@ -69,7 +69,7 @@
 
   \draw[alert] ([xshift=0.55cm]u1.south) |-
     node[flowlabel, pos=0.73, above=2pt, text=acadRed] {\textbf{SP2}: \texttt{user -> root}}
-    node[flowlabel, pos=0.73, below=2pt, text=acadMuted] {\texttt{SUID} / \texttt{sudo} / usługi}
+    node[flowlabel, pos=0.73, below=2pt, text=acadMuted] {usługi IPC / D-Bus}
     (root.west);
 
   \draw[alert] (cont.west) --
@@ -79,7 +79,7 @@
 
   \draw[alert] ([xshift=-0.75cm]u1.south) |-
     node[flowlabel, pos=0.72, align=center, above=2pt, text=acadRed] {\textbf{SP4}: \texttt{Ring 3 -> Ring 0}}
-    node[flowlabel, pos=0.72, align=center, below=2pt, text=acadMuted] {\texttt{page cache} / \texttt{struct cred}}
+    node[flowlabel, pos=0.72, align=center, below=2pt, text=acadMuted] {\texttt{Page Cache} / \texttt{SUID}}
     (kernel.west);
 
   \draw[flow] (root.south) --
@@ -96,12 +96,12 @@
 
   % --- Zwięzła legenda (poziomo pod warstwą jądra) ---
   \coordinate (leg_y) at ($(kernel.south)+(0,-0.75cm)$);
-  \draw[flow] (-1.2,0 |- leg_y) -- (-0.4,0 |- leg_y)
+  \draw[flow] (-1.6,0 |- leg_y) -- (-0.8,0 |- leg_y)
     node[right=3pt, font=\scriptsize, text=acadInk] {Legalny przepływ};
-  \draw[->, thick, draw=acadBlue] (3.0,0 |- leg_y) -- (3.8,0 |- leg_y)
+  \draw[->, thick, draw=acadBlue] (2.4,0 |- leg_y) -- (3.2,0 |- leg_y)
     node[right=3pt, font=\scriptsize, text=acadBlue] {Mechanizm obronny};
-  \draw[->, thick, densely dashed, draw=acadRed] (7.6,0 |- leg_y) -- (8.4,0 |- leg_y)
-    node[right=3pt, font=\scriptsize, text=acadRed] {Nieudane przełamanie};
-  \draw[alert] (12.4,0 |- leg_y) -- (13.2,0 |- leg_y)
+  \draw[->, thick, densely dashed, draw=acadRed] (6.8,0 |- leg_y) -- (7.6,0 |- leg_y)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Eskalacja pozioma (bez \texttt{shadow})};
+  \draw[alert] (12.8,0 |- leg_y) -- (13.6,0 |- leg_y)
     node[right=3pt, font=\scriptsize, text=acadRed] {Przełamanie};
 \end{tikzpicture}

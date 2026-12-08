@@ -1,0 +1,32 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds
+\begin{tikzpicture}
+  % --- Węzły urządzeń (ikony Affinity square_gray + otwarty podpis) ---
+  \node[iconnode] (kali_icon) at (0, 0) {\AffIcon[1.25cm]{sq_client_vm}};
+  \node[iconnode, right=5.6cm of kali_icon] (tgt_icon) {\AffIcon[1.25cm]{sq_server}};
+
+  \node[iconlabel, below=0.22cm of kali_icon] (kali_lbl) {%
+    \textbf{Maszyna atakująca}\\
+    \texttt{Kali Linux} (\texttt{Metasploit})\\
+    \texttt{192.168.56.101}%
+  };
+
+  \node[iconlabel, below=0.22cm of tgt_icon] (tgt_lbl) {%
+    \textbf{Maszyna docelowa (\texttt{cs4lab})}\\
+    \texttt{Ubuntu 22.04 LTS Server}\\
+    \texttt{192.168.56.102} (\texttt{5.15.20} / \texttt{5.15.0-203})%
+  };
+
+  % --- Łącze sieciowe ---
+  \draw[<->, thick, draw=acadInk] (kali_icon.east) --
+    node[flowlabel, above=3pt] {Kanał \texttt{SSH} / \texttt{Meterpreter}}
+    node[flowlabel, below=3pt, text=acadMuted] {Połączenie zwrotne \texttt{TCP/4444}}
+    (tgt_icon.west);
+
+  % --- Strefa izolowanej sieci Host-Only (Rule A: padding nagłówka, fill=none) ---
+  \coordinate (top_pad) at ($(kali_icon.north)+(0,0.68cm)$);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(kali_icon)(tgt_icon)(kali_lbl)(tgt_lbl)(top_pad), inner sep=10pt] (zone_hostonly) {};
+  \end{scope}
+  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
+    at ([yshift=-5pt]zone_hostonly.north) {VIRTUALBOX HOST-ONLY NETWORK (\texttt{192.168.56.0/24})};
+\end{tikzpicture}

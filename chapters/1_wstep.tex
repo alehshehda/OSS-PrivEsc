@@ -17,7 +17,7 @@ Celem projektu jest analiza wpływu wybranych wektorów lokalnej eskalacji upraw
 
 Przyjęto następujące ograniczenia oraz założenia:
 \begin{itemize}
-    \item \textbf{Platforma docelowa:} badania ograniczono wyłącznie do systemów operacyjnych Linux oraz plików \code{/etc/passwd}, \code{/etc/shadow}.
+    \item \textbf{Platforma docelowa:} badania ograniczono wyłącznie do systemów operacyjnych Linux oraz plików \code{/etc/passwd} i \code{/etc/shadow}.
     \item \textbf{Punkt początkowy modelu zagrożenia:} w każdym scenariuszu założono posiadanie lokalnej, nieuprzywilejowanej powłoki użytkownika lub dostępu wewnątrz uruchomionego kontenera.
 \end{itemize}
 
@@ -40,14 +40,14 @@ Zestawienie badanych studiów przypadku przedstawia Tabela \ref{tab:zakres-studi
   \centering
   \caption{Zakres badanych studiów przypadku i ich odniesienie do ochrony bazy haseł}\label{tab:zakres-studiow}
   \tablefont
-  \begin{tabularx}{\linewidth}{L{2.8cm} L{3.2cm} L{3.4cm} Y}
+  \begin{tabularx}{\linewidth}{L{2.65cm} L{3.5cm} L{3.25cm} Y}
     \toprule
     \hcell{Studium} & \hcell{Wektor i przejście} & \hcell{Warstwa systemu} & \hcell{Przedmiot weryfikacji dla bazy haseł} \\
     \midrule
-    Studium 1 (Rozdział \ref{ch:cs1-pozioma}) & Eskalacja pozioma (\code{user1 -> user2}) & Przestrzeń użytkownika (DAC) & Skuteczność izolacji UID oraz brak bezpośredniego odczytu \mbox{\code{/etc/shadow}} \\
-    Studium 2 (Rozdział \ref{ch:cs2-pionowa}) & Eskalacja pionowa (\code{user -> root}) & Przestrzeń użytkownika (\code{SUID}, \code{sudo}, usługi) & Uzyskanie pełnych praw odczytu i modyfikacji \code{/etc/shadow} \\
-    Studium 3 (Rozdział \ref{ch:cs3-breakout}) & Ucieczka z kontenera (\code{container -> host}) & Izolacja kontenerów (\code{namespaces}, \code{cgroups}, capabilities) & Przełamanie izolacji i dostęp do pliku \code{/etc/shadow} systemu gospodarza \\
-    Studium 4 (Rozdział \ref{ch:cs4-kernel}) & Eksploatacja jądra (\code{ring 3 -> ring 0}) & Przestrzeń jądra (podsystemy \textit{kernel-space}) & Obejście DAC/MAC przez błąd podsystemu jądra lub przejęcie \code{struct cred} i dostęp do bazy haseł \\
+    Studium 1 (Rozdział \ref{ch:cs1-pozioma}) & Eskalacja pozioma (\code{user1 -> user2}) & Przestrzeń użytkownika (DAC, \code{SUID}) & Skuteczność izolacji \code{UID} oraz brak bezpośredniego odczytu \mbox{\code{/etc/shadow}} \\
+    Studium 2 (Rozdział \ref{ch:cs2-pionowa}) & Eskalacja pionowa (\code{user -> root}) & Przestrzeń użytkownika (usługi IPC, D-Bus) & Uzyskanie pełnych praw odczytu i modyfikacji \mbox{\code{/etc/shadow}} \\
+    Studium 3 (Rozdział \ref{ch:cs3-breakout}) & Ucieczka z kontenera (\mbox{\code{container -> host}}) & Izolacja kontenerów (\code{namespaces}, \code{cgroups}, \code{capabilities}) & Przełamanie izolacji i dostęp do pliku \mbox{\code{/etc/shadow}} systemu gospodarza \\
+    Studium 4 (Rozdział \ref{ch:cs4-kernel}) & Eksploatacja jądra (\code{Ring 3 -> Ring 0}) & Przestrzeń jądra (VFS, \textit{Page Cache}, potoki) & Obejście DAC/MAC w \textit{Page Cache} (\code{/etc/passwd}, binaria \code{SUID}) i pośrednia kompromitacja \mbox{\code{/etc/shadow}} \\
     \bottomrule
   \end{tabularx}
 \end{table}

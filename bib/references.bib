@@ -31,7 +31,7 @@
 
 @misc{krahmer-shocker,
   author       = {Krahmer, Sebastian},
-  title        = {docker VMM breakout (Shocker): Container escape via \texttt{open\_by\_handle\_at()}},
+  title        = {{Docker} {VMM} breakout ({Shocker}): Container escape via \texttt{open\_by\_handle\_at()}},
   year         = {2014},
   howpublished = {Openwall oss-security mailing list},
   note         = {\url{https://www.openwall.com/lists/oss-security/2014/06/18/4}}
@@ -60,7 +60,7 @@
 
 @misc{kellermann-dirtypipe,
   author       = {Kellermann, Max},
-  title        = {The Dirty Pipe Vulnerability ({CVE-2022-0847})},
+  title        = {The {Dirty Pipe} Vulnerability ({CVE-2022-0847})},
   year         = {2022},
   howpublished = {CM4all / IONOS Security Advisory},
   note         = {\url{https://dirtypipe.cm4all.com/}}
@@ -89,8 +89,72 @@
 
 @misc{torvalds-dirtypipe-commit,
   author       = {Kellermann, Max},
-  title        = {Linux Kernel Commit \texttt{9d2231c5d74e}: \texttt{lib/iov\_iter}: initialize ``flags'' in new \texttt{pipe\_buffer}},
+  title        = {{Linux} {Kernel} {Commit} \texttt{9d2231c5d74e}: \texttt{lib/iov\_iter}: initialize ``flags'' in new \texttt{pipe\_buffer}},
   year         = {2022},
   howpublished = {Linux Kernel Git Repository (\texttt{torvalds/linux.git})},
   note         = {\url{https://git.kernel.org/linus/9d2231c5d74e13b2a0546fee6737ee4446017903}}
+}
+
+@manual{canonical-usn-5317-1,
+  title        = {{Ubuntu} Security Notice {USN-5317-1}: {Linux} kernel vulnerabilities ({Dirty Pipe}, {CVE-2022-0847})},
+  organization = {Canonical Ltd.},
+  year         = {2022},
+  note         = {\url{https://ubuntu.com/security/notices/USN-5317-1}}
+}
+
+@manual{mitre-cwe-426,
+  title        = {{CWE-426}: Untrusted Search Path},
+  organization = {The MITRE Corporation},
+  year         = {2024},
+  note         = {\url{https://cwe.mitre.org/data/definitions/426.html}}
+}
+
+@manual{mitre-cwe-427,
+  title        = {{CWE-427}: Uncontrolled Search Path Element},
+  organization = {The MITRE Corporation},
+  year         = {2024},
+  note         = {\url{https://cwe.mitre.org/data/definitions/427.html}}
+}
+
+@manual{mitre-attack-t1574-007,
+  title        = {{MITRE ATT\&CK} Technique {T1574.007}: Hijack Execution Flow: Path Interception by {PATH} Environment Variable},
+  organization = {The MITRE Corporation},
+  year         = {2024},
+  note         = {\url{https://attack.mitre.org/techniques/T1574/007/}}
+}
+
+@manual{mitre-cve-2015-8612,
+  title        = {{CVE-2015-8612}: Local Privilege Escalation in {Blueman} \texttt{EnableNetwork}},
+  organization = {The MITRE Corporation},
+  year         = {2015},
+  note         = {\url{https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2015-8612}}
+}
+
+@manual{mitre-cwe-94,
+  title        = {{CWE-94}: Improper Control of Generation of Code ('Code Injection')},
+  organization = {The MITRE Corporation},
+  year         = {2024},
+  note         = {\url{https://cwe.mitre.org/data/definitions/94.html}}
+}
+
+@manual{mitre-cwe-20,
+  title        = {{CWE-20}: Improper Input Validation},
+  organization = {The MITRE Corporation},
+  year         = {2024},
+  note         = {\url{https://cwe.mitre.org/data/definitions/20.html}}
+}
+
+@misc{blueman-fix-203,
+  author       = {Schramm, Christopher},
+  title        = {{Blueman} {Commit} \texttt{e3d249391654}: Fix {CVE-2015-8612} in \texttt{Network.py}},
+  year         = {2015},
+  howpublished = {{GitHub} Repository (\texttt{blueman-project/blueman})},
+  note         = {\url{https://github.com/blueman-project/blueman/commit/e3d249391654da3fefe08b5389c2030fff1b12ea}}
+}
+
+@manual{dbus-spec,
+  title        = {{D-Bus} Specification and \texttt{dbus-daemon(1)} Manual},
+  organization = {freedesktop.org},
+  year         = {2024},
+  note         = {\url{https://dbus.freedesktop.org/doc/dbus-specification.html}}
 }

@@ -9,7 +9,7 @@
     \texttt{CAP\_DAC\_OVERRIDE}%
   };
 
-  \node[splitcard, text width=4.4cm, minimum height=2.35cm, right=5.4cm of c_proc] (vfs_norm) {%
+  \node[splitcard, text width=4.4cm, minimum height=2.35cm, right=4.6cm of c_proc] (vfs_norm) {%
     \textbf{VFS: \texttt{path\_init()}}
     \nodepart{second}
     Start od \texttt{current->fs->root}\\
@@ -17,7 +17,7 @@
     Izolacja \texttt{mnt\_namespace}%
   };
 
-  \node[splitcard, text width=4.2cm, minimum height=2.35cm, right=5.4cm of vfs_norm] (fs_ovl) {%
+  \node[splitcard, text width=4.2cm, minimum height=2.35cm, right=4.6cm of vfs_norm] (fs_ovl) {%
     \textbf{Kontenerowy \texttt{OverlayFS}}
     \nodepart{second}
     Lokalny \texttt{/etc/shadow}\\
@@ -34,7 +34,7 @@
     Superblok \texttt{ext4} hosta%
   };
 
-  \node[splitcard, text width=4.4cm, minimum height=2.35cm, right=5.4cm of c_hosts] (vfs_fh) {%
+  \node[splitcard, text width=4.4cm, minimum height=2.35cm, right=4.6cm of c_hosts] (vfs_fh) {%
     \textbf{VFS: \texttt{do\_handle\_open()}}
     \nodepart{second}
     Test \texttt{CAP\_DAC\_READ\_SEARCH}\\
@@ -42,7 +42,7 @@
     Zwraca \texttt{host\_root\_fd = 4}%
   };
 
-  \node[splitcard, text width=4.2cm, minimum height=2.35cm, right=5.4cm of vfs_fh] (fs_host) {%
+  \node[splitcard_accent, text width=4.2cm, minimum height=2.35cm, right=4.6cm of vfs_fh] (fs_host) {%
     \textbf{System \texttt{ext4} hosta (\texttt{/})}
     \nodepart{second}
     Katalog \texttt{/} (\texttt{EXT4\_ROOT\_INO=2})\\

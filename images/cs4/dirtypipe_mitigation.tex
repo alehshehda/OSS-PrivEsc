@@ -1,7 +1,7 @@
-% !tikz-libs: babel,positioning,arrows.meta,calc,fit,backgrounds,shapes.multipart
+% !tikz-libs: babel,positioning,arrows.meta,calc,shapes.multipart
 \begin{tikzpicture}
   % --- Wiersz 1: Jądro niezałatane (5.8 - 5.16.10, np. 5.15.20) ---
-  \node[splitcard, text width=4.2cm, minimum height=2.45cm] (v_splice) at (0, 0) {%
+  \node[splitcard, text width=4.3cm, minimum height=2.50cm] (v_splice) at (0, 0) {%
     \textbf{1. \texttt{splice(fd\_ro, pipe)}}
     \nodepart{second}
     \texttt{copy\_page\_to\_iter\_pipe()}\\
@@ -9,7 +9,7 @@
     Pozostaje bit \texttt{CAN\_MERGE}%
   };
 
-  \node[splitcard, text width=4.4cm, minimum height=2.45cm, right=5.0cm of v_splice] (v_write) {%
+  \node[splitcard, text width=4.8cm, minimum height=2.50cm, right=5.4cm of v_splice] (v_write) {%
     \textbf{2. \texttt{pipe\_write()} (błąd)}
     \nodepart{second}
     Test \texttt{flags \& CAN\_MERGE} = 1\\
@@ -17,7 +17,7 @@
     Brak ustawienia bitu \texttt{PG\_dirty}%
   };
 
-  \node[splitcard, text width=4.2cm, minimum height=2.45cm, right=5.0cm of v_write] (v_cache) {%
+  \node[splitcard, text width=5.6cm, minimum height=2.50cm, right=5.4cm of v_write] (v_cache) {%
     \textbf{Strona w Page Cache}
     \nodepart{second}
     Nadpisanie \texttt{/etc/passwd} lub \texttt{SUID}\\
@@ -25,8 +25,12 @@
     Pełna eskalacja do \texttt{UID 0}%
   };
 
+  % --- Nagłówek Ścieżki A ---
+  \node[anchor=south west, font=\scriptsize\bfseries, text=acadRed, fill=white, inner sep=2pt]
+    at ([yshift=0.22cm]v_splice.north west) {Ścieżka A: Jądro podatne (\texttt{5.15.20})};
+
   % --- Wiersz 2: Jądro po poprawce (commit 9d2231c5d74e, >= 5.15.25) ---
-  \node[splitcard_accent, text width=4.2cm, minimum height=2.55cm, below=1.85cm of v_splice] (p_splice) {%
+  \node[splitcard_accent, text width=4.3cm, minimum height=2.50cm, below=1.85cm of v_splice] (p_splice) {%
     \textbf{1. \texttt{splice()} po łatce}
     \nodepart{second}
     Jawny zapis \texttt{buf->flags = 0}\\
@@ -34,7 +38,7 @@
     Strona cache tylko do odczytu%
   };
 
-  \node[splitcard_accent, text width=4.4cm, minimum height=2.55cm, right=5.0cm of p_splice] (p_write) {%
+  \node[splitcard_accent, text width=4.8cm, minimum height=2.50cm, right=5.4cm of p_splice] (p_write) {%
     \textbf{2. \texttt{pipe\_write()} (ochrona)}
     \nodepart{second}
     Test \texttt{flags \& CAN\_MERGE} = 0\\
@@ -42,7 +46,7 @@
     Alokacja nowego slotu w pierścieniu%
   };
 
-  \node[splitcard_accent, text width=4.2cm, minimum height=2.55cm, right=5.0cm of p_write] (p_anon) {%
+  \node[splitcard_accent, text width=5.6cm, minimum height=2.50cm, right=5.4cm of p_write] (p_anon) {%
     \textbf{Izolacja Page Cache}
     \nodepart{second}
     Zapis trafia do prywatnej strony potoku\\
@@ -50,24 +54,16 @@
     Baza \texttt{/etc/shadow} chroniona%
   };
 
-  % --- Strefy porównawcze ---
-  \coordinate (top_pad) at ($(v_splice.north)+(0,0.68cm)$);
-  \begin{scope}[on background layer]
-    \node[zone, fit=(v_splice)(p_splice)(top_pad), inner sep=9pt] (z_s1) {};
-    \node[zone, fit=(v_write)(p_write)(top_pad -| v_write), inner sep=9pt] (z_s2) {};
-    \node[zone, fit=(v_cache)(p_anon)(top_pad -| v_cache), inner sep=9pt] (z_s3) {};
-  \end{scope}
-  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
-    at ([yshift=-5pt]z_s1.north) {ETAP PODPIĘCIA STRONY};
-  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
-    at ([yshift=-5pt]z_s2.north) {OBSŁUGA ZAPISU DO POTOKU};
-  \node[anchor=north, font=\scriptsize\bfseries, text=acadMuted]
-    at ([yshift=-5pt]z_s3.north) {SKUTEK W PAMIĘCI RAM};
+  % --- Separator A / B i nagłówek Ścieżki B ---
+  \coordinate (sep_y) at ($(v_splice.south)+(0,-0.62cm)$);
+  \draw[densely dotted, acadMuted] (v_splice.west |- sep_y) -- (v_cache.east |- sep_y);
+  \node[anchor=south west, font=\scriptsize\bfseries, text=acadBlue, fill=white, inner sep=2pt]
+    at ([yshift=0.22cm]p_splice.north west) {Ścieżka B: Jądro załatane (\texttt{buf->flags = 0})};
 
   % --- Przepływy w jądrze podatnym ---
   \draw[alert] (v_splice.east) --
     node[flowlabel, above=2pt, text=acadRed] {\texttt{write(pipe\_fd, data)}}
-    node[flowlabel, below=2pt, text=acadMuted] {Aktywna flaga z poprzedniego cyklu}
+    node[flowlabel, below=2pt, text=acadMuted] {Flaga z poprzedniego cyklu}
     (v_write.west);
 
   \draw[alert] (v_write.east) --
@@ -87,11 +83,11 @@
     (p_anon.west);
 
   % --- Legenda ---
-  \coordinate (leg_y) at ($(z_s1.south)+(0,-0.65cm)$);
-  \draw[alert] (2.4,0 |- leg_y) -- (3.2,0 |- leg_y)
+  \coordinate (leg_y) at ($(p_splice.south)+(0,-0.75cm)$);
+  \draw[alert] (2.9,0 |- leg_y) -- (3.7,0 |- leg_y)
     node[right=3pt, font=\scriptsize, text=acadRed] {Ścieżka podatna (\texttt{< 5.15.25})};
-  \draw[flow] (8.8,0 |- leg_y) -- (9.6,0 |- leg_y)
+  \draw[flow] (9.5,0 |- leg_y) -- (10.3,0 |- leg_y)
     node[right=3pt, font=\scriptsize, text=acadInk] {Wywołanie zapisu użytkownika};
-  \draw[->, thick, draw=acadBlue] (15.0,0 |- leg_y) -- (15.8,0 |- leg_y)
+  \draw[->, thick, draw=acadBlue] (16.1,0 |- leg_y) -- (16.9,0 |- leg_y)
     node[right=3pt, font=\scriptsize, text=acadBlue] {Separacja bufora po poprawce};
 \end{tikzpicture}

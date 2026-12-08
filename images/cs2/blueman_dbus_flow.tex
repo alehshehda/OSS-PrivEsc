@@ -1,0 +1,68 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc
+\begin{tikzpicture}
+  % --- 4 aktorzy w równych odstępach (5.2 cm) ---
+  \node[seqactor, minimum width=3.5cm, minimum height=1.0cm] (a1) at (0, 0) {%
+    \textbf{Proces lokalny}\\
+    \texttt{user} (\texttt{UID 1000})%
+  };
+  \node[seqactor, minimum width=3.7cm, minimum height=1.0cm] (a2) at (5.2, 0) {%
+    \textbf{Magistrala D-Bus}\\
+    \texttt{org.blueman.Mechanism}%
+  };
+  \node[seqactor, minimum width=3.7cm, minimum height=1.0cm] (a3) at (10.4, 0) {%
+    \textbf{\texttt{blueman-mechanism}}\\
+    \texttt{UID 0} (\texttt{Network.py})%
+  };
+  \node[seqactor, minimum width=3.4cm, minimum height=1.0cm] (a4) at (15.6, 0) {%
+    \textbf{Baza haseł}\\
+    \texttt{/etc/shadow} (\texttt{0640})%
+  };
+
+  % --- Pionowe linie życia ---
+  \foreach \a in {a1,a2,a3,a4} {
+    \draw[lifeline] (\a.south) -- (\a.south |- 0,-8.15);
+  }
+
+  % --- Ścieżka A: Stan podatny (Blueman 1.23, CVE-2015-8612) ---
+  \node[anchor=west, font=\scriptsize\bfseries, text=acadRed, fill=white, inner sep=2pt]
+    at (-1.7, -1.05) {Ścieżka A: Stan podatny (Blueman 1.23 - brak Polkit oraz \texttt{eval()})};
+
+  \draw[alert] (a1 |- 0,-1.85) --
+    node[flowlabel, above=2pt, text=acadRed] {1) \texttt{EnableNetwork(dhcp\_handler)}}
+    (a2 |- 0,-1.85);
+
+  \draw[alert] (a2 |- 0,-2.55) --
+    node[flowlabel, above=2pt, text=acadRed] {2) Przekazanie żądania (brak \texttt{deny})}
+    (a3 |- 0,-2.55);
+
+  \draw[alert] (a3 |- 0,-3.55) --
+    node[flowlabel, align=center, above=2pt, text=acadRed] {3) \texttt{eval()} jako \texttt{UID 0}\\\texttt{open("/etc/shadow")}}
+    (a4 |- 0,-3.55);
+
+  \draw[alert] (a4 |- 0,-4.35) --
+    node[flowlabel, pos=0.833, above=2pt, text=acadRed] {4) Odczyt skrótów \texttt{SHA-512-crypt} (\texttt{\$6\$}) (oraz prawo zapisu)}
+    (a1 |- 0,-4.35);
+
+  % --- Separator A / B ---
+  \draw[densely dotted, acadMuted] (-1.7, -4.90) -- (17.3, -4.90);
+
+  % --- Ścieżka B: Stan zabezpieczony (polityka D-Bus deny) ---
+  \node[anchor=west, font=\scriptsize\bfseries, text=acadBlue, fill=white, inner sep=2pt]
+    at (-1.7, -5.35) {Ścieżka B: Po mitygacji - blokada na magistrali D-Bus};
+
+  \draw[->, thick, densely dashed, draw=acadRed] (a1 |- 0,-6.15) --
+    node[flowlabel, above=2pt, text=acadRed] {1) \texttt{EnableNetwork(dhcp\_handler)}}
+    (a2 |- 0,-6.15);
+
+  \draw[->, thick, draw=acadBlue] (a2 |- 0,-7.15) --
+    node[flowlabel, align=center, above=2pt, text=acadBlue] {2) Odrzucenie żądania\\(\texttt{<deny send\_destination=...>})}
+    (a1 |- 0,-7.15);
+
+  % --- Zwięzła legenda pod liniami życia (Niebieski -> Czerwony przerywany -> Czerwony ciągły) ---
+  \draw[->, thick, draw=acadBlue] (0.8, -8.65) -- (1.6, -8.65)
+    node[right=3pt, font=\scriptsize, text=acadBlue] {Odmowa polityki D-Bus};
+  \draw[->, thick, densely dashed, draw=acadRed] (6.1, -8.65) -- (6.9, -8.65)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Zablokowane żądanie};
+  \draw[alert] (11.1, -8.65) -- (11.9, -8.65)
+    node[right=3pt, font=\scriptsize, text=acadRed] {Przełamanie i dostęp (\texttt{UID 0})};
+\end{tikzpicture}
