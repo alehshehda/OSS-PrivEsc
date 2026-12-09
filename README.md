@@ -71,4 +71,4 @@ Developed for the **Operating Systems Security** (*Ochrona Systemów Operacyjnyc
 
 ## Compilation
 
-The document is automatically compiled to `OSS-PrivEsc.pdf` and published to GitHub Releases and GitHub Pages via the GitHub Actions CI/CD workflow (.github/workflows/compile.yml) on every push to main.
+The document is automatically compiled to `OSS-PrivEsc.pdf` and published to GitHub Releases and GitHub Pages via the GitHub Actions CI/CD workflow  (`.github/workflows/compile.yml`) on every push to `main`.
