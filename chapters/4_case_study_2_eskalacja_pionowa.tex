@@ -150,9 +150,9 @@ Zgodnie z modelem obrony przestrzeni użytkownika (Sekcja \ref{sec:mechanizmy-ob
 
 \lead{Zalecane działania mitygacyjne}
 \begin{itemize}
-    \item \textbf{Aktualizacja pakietu \code{blueman}:} docelowym rozwiązaniem jest aktualizacja do wersji \mbox{\code{2.0.3}} lub nowszej, w której usunięto wywołanie \code{eval()} w pliku \code{Network.py}, zastępując je słownikiem obsługiwanych klas DHCP i weryfikacją uprawnień Polkit \cite{blueman-fix-203}.
-    \item \textbf{Ograniczenie uprawnień przez Polkit:} jeśli natychmiastowa aktualizacja nie jest możliwa, należy wymusić uwierzytelnianie administratora dla akcji D-Bus usługi Blueman, w szczególności dla \code{org.blueman.network.setup}.
-    \item \textbf{Redukcja powierzchni ataku:} na maszynach niekorzystających z urządzeń Bluetooth (np. serwerach lub środowiskach zwirtualizowanych) należy odinstalować pakiet \code{blueman} albo zablokować dostęp do usługi \code{org.blueman.Mechanism} w konfiguracji magistrali D-Bus \cite{dbus-spec}.
+    \item \textbf{Aktualizacja pakietu \code{blueman}:} docelowym rozwiązaniem jest aktualizacja do wersji \mbox{\code{2.0.3}} lub nowszej, w której usunięto wywołanie \code{eval()} w pliku \code{Network.py}, zastępując je słownikiem obsługiwanych klas DHCP oraz dodając brakującą weryfikację uprawnień Polkit \cite{blueman-fix-203}.
+    \item \textbf{Blokada na poziomie polityki magistrali D-Bus:} jeśli natychmiastowa aktualizacja nie jest możliwa, dostęp nieuprzywilejowanych użytkowników do usługi \code{org.blueman.Mechanism} należy zablokować bezpośrednio w pliku konfiguracyjnym \code{/etc/dbus-1/system.d/org.blueman.Mechanism.conf} (poprzez zmianę reguły z \code{allow} na \code{deny}) \cite{dbus-spec}. Zastosowanie zewnętrznych reguł Polkit w podatnej wersji \code{1.23} jest nieskuteczne, ponieważ demon nie odpytuje o autoryzację przed wywołaniem metody \code{EnableNetwork}.
+    \item \textbf{Redukcja powierzchni ataku:} na maszynach niekorzystających z urządzeń Bluetooth (np. serwerach lub środowiskach zwirtualizowanych) należy całkowicie odinstalować pakiet \code{blueman} lub usunąć plik aktywacyjny usługi z katalogu \code{/usr/share/dbus-1/system-services/}.
 \end{itemize}
 
 \lead{Wdrożenie polityki D-Bus}
@@ -211,7 +211,6 @@ msf exploit(linux/local/blueman_set_dhcp_handler_dbus_priv_esc) > run
     \hcell{Mechanizm obronny} & \hcell{Warstwa} & \hcell{Status ochrony} & \hcell{Zakres i uwagi wdrożeniowe} \\
     \midrule
     Aktualizacja pakietu (\mbox{\code{blueman >= 2.0.3}}) & Aplikacja (\code{Network.py}) & \cmark\ Eliminuje błąd & Zastępuje \code{eval()} słownikiem klas i dodaje kontrolę Polkit \\
-    Wymuszenie autoryzacji Polkit (\code{org.blueman.network.setup}) & IPC / Autoryzacja & \cmark\ Blokuje bez hasła & Wymaga poświadczeń administratora przed obsługą żądania sieciowego \\
     Polityka D-Bus \code{deny} (przetestowana) & Magistrala IPC (\code{dbus-daemon}) & \cmark\ Blokuje żądanie & Odrzuca komunikaty zwykłych kont przed wywołaniem demona \code{UID 0} \\
     Odinstalowanie pakietu \code{blueman} & System operacyjny & \cmark\ Usuwa powierzchnię & Zalecane na serwerach i hostach bez obsługi interfejsu Bluetooth \\
     \bottomrule
