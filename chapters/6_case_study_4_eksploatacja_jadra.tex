@@ -2,9 +2,9 @@
 
 \section{Konfiguracja i architektura środowiska}\label{sec:cs4-srodowisko}
 
-Czwarte studium przypadku bada lokalną eskalację uprawnień na granicy przestrzeni użytkownika (\textit{Ring 3}) oraz przestrzeni jądra (\textit{Ring 0}) w kontekście ochrony systemowej bazy haseł \code{/etc/shadow}. Środowisko testowe zbudowano w Oracle VirtualBox jako parę maszyn wirtualnych połączonych izolowaną siecią \code{Host-Only} (\mbox{\code{192.168.56.0/24}}): maszynę atakującą Kali Linux (\code{192.168.56.101}) z frameworkiem Metasploit oraz serwer docelowy \code{cs4lab} (\code{192.168.56.102}) z systemem Ubuntu 22.04.5 LTS Server (\code{x86_64}) uruchomionym w klasycznym trybie BIOS bez mechanizmów Secure Boot i TPM.
+Czwarte studium przypadku bada lokalną eskalację uprawnień na granicy przestrzeni użytkownika (\textit{Ring 3}) oraz przestrzeni jądra (\textit{Ring 0}) w kontekście ochrony systemowej bazy haseł \code{/etc/shadow}. Środowisko testowe zbudowano w Oracle VirtualBox jako parę maszyn wirtualnych połączonych izolowaną siecią \code{Host-Only} (\mbox{\code{192.168.56.0/24}}): maszynę atakującą Kali Linux (\code{192.168.56.101}) z frameworkiem Metasploit oraz serwer docelowy \code{cs4lab} (\code{192.168.56.102}) z systemem Ubuntu 22.04.5 LTS Server (\code{x86_64}).
 
-Na maszynie \code{cs4lab} utrzymano w menu rozruchowym GRUB parę jąder z tej samej gałęzi \code{5.15}: podatne jądro z linii głównej (\textit{mainline}) \code{5.15.20-051520-generic} (użyte w etapach identyfikacji, eksploatacji oraz testu filtra \code{seccomp-bpf}) oraz dystrybucyjne, załatane jądro \code{5.15.0-203-generic} z repozytorium \code{jammy-security} (użyte w etapie weryfikacji poprawki jądra). Utworzono konto administracyjne \code{cs4admin} (\code{uid=1000}, grupa \code{sudo}, użyte wyłącznie do konfiguracji stanowiska, odczytu telemetrii bazowej i przełączania jądra w GRUB) oraz nieuprzywilejowane konto testowe \code{cs4user} (\code{uid=1001}, \code{gid=1001}, przynależność wyłącznie do grupy \code{1001(cs4user)}, bez uprawnień \code{sudo}, \code{shadow}, \code{adm}, \code{docker} ani \code{lxd}). Dla wszystkich kont lokalnych (\code{root}, \code{cs4admin}, \code{cs4user}) zastosowano domyślny w Ubuntu 22.04 algorytm skrótu \code{yescrypt} (\code{$y$j9T$}). Parametry środowiska zestawiono w Tabeli \ref{tab:cs4-srodowisko}, a topologię sieciową przedstawiono na Rysunku \ref{fig:cs4-architecture}.
+Na maszynie \code{cs4lab} utrzymano w menu rozruchowym GRUB parę jąder z tej samej gałęzi \code{5.15}: podatne jądro z linii głównej  \code{5.15.20-051520-generic} (użyte w etapach identyfikacji, eksploatacji oraz testu filtra \code{seccomp-bpf}) oraz dystrybucyjne, załatane jądro \code{5.15.0-203-generic} z repozytorium \code{jammy-security} (użyte w etapie weryfikacji poprawki jądra). Utworzono konto administracyjne \code{cs4admin} (\code{uid=1000}, grupa \code{sudo}, użyte wyłącznie do konfiguracji stanowiska, odczytu telemetrii bazowej i przełączania jądra w GRUB) oraz nieuprzywilejowane konto testowe \code{cs4user} (\code{uid=1001}, \code{gid=1001}, przynależność wyłącznie do grupy \code{1001(cs4user)}, bez uprawnień \code{sudo}, \code{shadow}, \code{adm}, \code{docker} ani \code{lxd}). Dla wszystkich kont lokalnych (\code{root}, \code{cs4admin}, \code{cs4user}) zastosowano domyślny w Ubuntu 22.04 algorytm skrótu \code{yescrypt} (\code{$y$j9T$}). Parametry środowiska zestawiono w Tabeli \ref{tab:cs4-srodowisko}, a topologię sieciową przedstawiono na Rysunku \ref{fig:cs4-architecture}.
 
 \vspace{-0.5em}
 \begin{table}[H]
@@ -16,12 +16,12 @@ Na maszynie \code{cs4lab} utrzymano w menu rozruchowym GRUB parę jąder z tej s
     \toprule
     \hcell{Komponent} & \hcell{Konfiguracja i obserwowane parametry} \\
     \midrule
-    Maszyna docelowa (\code{cs4lab}) & Ubuntu 22.04.5 LTS Server (\code{x86_64}), VirtualBox (BIOS, brak Secure Boot/TPM), \code{192.168.56.102} \\
-    Para jąder w GRUB & Podatne mainline \code{5.15.20-051520-generic}; załatane dystrybucyjne \mbox{\code{5.15.0-203-generic}} (\code{jammy-security}) \\
-    Maszyna atakująca & Kali Linux (\code{192.168.56.101}), Metasploit Framework \\
-    Sieć laboratoryjna & VirtualBox \code{Host-Only}, \mbox{\code{192.168.56.0/24}} (sieć izolowana) \\
-    Konto nieuprzywilejowane & \code{cs4user} (\code{uid=1001}, \code{gid=1001}, \code{groups=1001}) - brak praw \code{sudo}, \code{shadow}, \code{lxd} \\
-    Zasoby uwierzytelniania & \code{/etc/shadow}: \code{0640 root:shadow} (\code{yescrypt}); \code{/etc/passwd}: \code{0644 root:root}; cel \code{SUID}: \code{/bin/passwd} (\code{4755}, 59\,976 B) \\
+    Maszyna docelowa (\code{cs4lab}) & Ubuntu 22.04.5 LTS Server, \code{192.168.56.102} \\
+    Para jąder w GRUB & Podatne \code{5.15.20-051520-generic}; załatane \mbox{\code{5.15.0-203-generic}} \\
+    Maszyna atakująca & Kali Linux, Metasploit Framework, \code{192.168.56.101} \\
+    Sieć laboratoryjna & VirtualBox \code{Host-Only}, \mbox{\code{192.168.56.0/24}} \\
+    Konto nieuprzywilejowane & \code{cs4user} (\code{uid=1001}, \code{gid=1001}, \code{groups=1001}) \\
+    Zasoby uwierzytelniania & \code{/etc/shadow}: \code{0640 root:shadow}; \code{/etc/passwd}: \code{0644 root:root}; cel \code{SUID}: \code{/bin/passwd} (\code{4755}, 59\,976 B) \\
     Mechanizmy ochrony jądra i MAC & Aktywny \code{KASLR}, bit \code{NX}, mitygacje \code{Spectre V1/V2}; \code{kptr_restrict=1}, \code{dmesg_restrict=1}, \code{yama.ptrace_scope=1}; AppArmor (37 profili \textit{enforce}) \\
     \bottomrule
   \end{tabularx}

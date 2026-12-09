@@ -1,7 +1,7 @@
 \chapter{Studium przypadku 2: Eskalacja pionowa}\label{ch:cs2-pionowa}
 
 \section{Konfiguracja i architektura środowiska}\label{sec:cs2-srodowisko}
-Drugie studium przypadku analizuje podatność lokalnej eskalacji uprawnień (\textit{Local Privilege Escalation}, LPE) w usłudze zarządzania urządzeniami Bluetooth. Środowisko testowe obejmuje dwie maszyny wirtualne w VirtualBox, połączone izolowaną siecią \code{Host-Only} (\mbox{\code{192.168.100.0/24}}): maszynę atakującą Kali Linux (\code{192.168.100.1}) z frameworkiem Metasploit oraz maszynę docelową z systemem Ubuntu 14.04.5 LTS (\code{192.168.100.2}, jądro \code{4.4.0-142-generic}, architektura \code{x86_64}). Na maszynie docelowej utrzymano konto nieuprzywilejowanego użytkownika \code{user} (\mbox{\code{UID 1000}}) oraz konto administracyjne \code{root} (\mbox{\code{UID 0}}).
+Drugie studium przypadku analizuje podatność lokalnej eskalacji uprawnień w usłudze zarządzania urządzeniami Bluetooth. Środowisko testowe obejmuje dwie maszyny wirtualne w VirtualBox, połączone izolowaną siecią \code{Host-Only} (\mbox{\code{192.168.100.0/24}}): maszynę atakującą Kali Linux (\code{192.168.100.1}) z frameworkiem Metasploit oraz maszynę docelową z systemem Ubuntu 14.04.5 LTS (\code{192.168.100.2}, jądro \code{4.4.0-142-generic}, architektura \code{x86_64}). Na maszynie docelowej utrzymano konto nieuprzywilejowanego użytkownika \code{user} (\mbox{\code{UID 1000}}) oraz konto administracyjne \code{root} (\mbox{\code{UID 0}}).
 
 Na systemie docelowym zainstalowano pakiet \code{blueman} (\code{1.23-git201403102151-1ubuntu1}), zawierający demon pomocniczy \code{blueman-mechanism}. Usługa ta aktywuje się automatycznie na żądanie na magistrali systemowej D-Bus z uprawnieniami superużytkownika (\code{root}) w celu wykonywania operacji sieciowych i konfiguracyjnych dla menedżera Bluetooth Blueman. Parametry środowiska testowego zestawiono w Tabeli \ref{tab:cs2-srodowisko}.
 
@@ -15,8 +15,8 @@ Na systemie docelowym zainstalowano pakiet \code{blueman} (\code{1.23-git2014031
     \toprule
     \hcell{Komponent} & \hcell{Konfiguracja i obserwowane parametry} \\
     \midrule
-    Maszyna docelowa (cel) & Ubuntu 14.04.5 LTS, jądro \code{4.4.0-142-generic} (\code{x86\_64}), VirtualBox, \code{192.168.100.2} \\
-    Maszyna atakująca & Kali Linux (\code{192.168.100.1}), Metasploit Framework \\
+    Maszyna docelowa (cel) & Ubuntu 14.04.5 LTS, jądro \code{4.4.0-142-generic}, \code{192.168.100.2} \\
+    Maszyna atakująca & Kali Linux, Metasploit Framework, (\code{192.168.100.1}) \\
     Sieć laboratoryjna & VirtualBox \code{Host-Only}, \mbox{\code{192.168.100.0/24}} \\
     Podatna usługa & \code{blueman 1.23-git201403102151} (\code{blueman-mechanism} z \mbox{\code{EUID = 0}}) \\
     Magistrala IPC & Magistrala systemowa D-Bus (\code{dbus-daemon}), usługa \code{org.blueman.Mechanism} \\
@@ -59,7 +59,7 @@ Aplikacja Blueman rozdziela interfejs użytkownika od uprzywilejowanych operacji
 \lead{Mechanizm wywołania \texttt{EnableNetwork} i błąd w \texttt{Network.py}}
 Podczas aktywacji udostępniania sieci przez Bluetooth interfejs przesyła do demona komunikat D-Bus wywołujący metodę \code{EnableNetwork} z parametrem \code{dhcp_handler}, wskazującym nazwę klasy obsługującej serwer DHCP (np. \code{DnsMasqHandler} lub \code{DhcpdHandler}). Przyczyna źródłowa podatności \code{CVE-2015-8612} leży w metodzie \code{EnableNetwork} wtyczki \code{blueman/plugins/mechanism/Network.py} (wywołującej \code{nc.set_dhcp_handler()} przez \code{eval()}), połączonej z brakiem egzekwowania autoryzacji Polkit dla tej ścieżki \cite{blueman-fix-203}:
 \begin{itemize}
-    \item \textbf{Podatna implementacja (\code{eval}):} demon \code{blueman-mechanism} przekazywał ciąg \code{dhcp_handler} bezpośrednio do wyrażenia \code{eval("nc.set_dhcp_handler(%s)" % dhcp_handler)} bez weryfikacji typu ani dopuszczalnych wartości. Zamiast nazwy predefiniowanej klasy interpretator Pythona wykonywał dowolny kod w kontekście \code{EUID = 0}.
+    \item \textbf{Podatna implementacja (\code{eval}):} demon \code{blueman-mechanism} przekazywał ciąg \code{dhcp_handler} do wyrażenia \code{eval("nc.set_dhcp_handler(%s)" % dhcp_handler)} bez weryfikacji typu ani dopuszczalnych wartości. Zamiast nazwy predefiniowanej klasy interpretator Pythona wykonywał dowolny kod w kontekście \code{EUID = 0}.
     \item \textbf{Wzorzec bezpieczny (słownik klas i Polkit):} w poprawionej wersji \mbox{\code{2.0.3}} wywołanie \code{eval()} zastąpiono statycznym mapowaniem dopuszczalnych nazw handlerów przez słownik klas (\textit{allowlist}) oraz wymuszono weryfikację uprawnień wywołującego przez Polkit (\code{confirm_authorization} dla akcji \code{org.blueman.network.setup}) \cite{blueman-fix-203}.
 \end{itemize}
 
@@ -69,7 +69,7 @@ Ponieważ domyślna konfiguracja magistrali D-Bus dopuszcza wysyłanie żądań 
 \TikzFigure[0.95]{cs2/blueman_dbus_flow.tex}{Przepływ wywołania \texttt{EnableNetwork} przez magistralę D-Bus w stanie podatnym oraz blokada polityką \texttt{deny}.}{fig:cs2-dbus-flow}
 
 \section{Przebieg eksploatacji i eskalacja uprawnień}\label{sec:cs2-eksploatacja}
-Eskalację uprawnień przeprowadzono z maszyny atakującej Kali Linux za pomocą frameworka Metasploit i dedykowanego modułu \code{exploit/linux/local/blueman_set_dhcp_handler_dbus_priv_esc}.
+Eskalację przeprowadzono z maszyny Kali Linux za pomocą frameworka Metasploit i modułu \code{exploit/linux/local/blueman_set_dhcp_handler_dbus_priv_esc}.
 
 \lead{Kroki eksploatacji}
 \begin{enumerate}
@@ -138,7 +138,7 @@ Zestawienie powyższych wyników ze stanem sprzed ataku (Listing \ref{lst:cs2-ho
 \end{itemize}
 
 \lead{Konsekwencje dla bazy haseł i systemu docelowego}
-Uzyskanie powłoki \code{root} bezpośrednio na maszynie docelowej (bez izolacji kontenerowej oraz bez profilu AppArmor lub SELinux ograniczającego demona \code{blueman-mechanism}) skutkuje pełnym przejęciem systemu:
+Uzyskanie powłoki \code{root} bezpośrednio na maszynie docelowej skutkuje pełnym przejęciem systemu:
 \begin{itemize}
     \item \textbf{Poufność bazy haseł:} odczyt skrótów \code{SHA-512-crypt} (\code{$6$}) z \code{/etc/shadow} przenosi łamanie haseł w tryb offline poza limity PAM opisane w Sekcji \ref{sec:ochrona-bazy-hasel}; ze względu na brak trudności pamięciowej tego algorytmu ataki słownikowe na GPU są wielokrotnie szybsze niż dla funkcji \code{yescrypt}.
     \item \textbf{Integralność bazy kont i systemu:} kontekst \code{UID 0} pozwala bezpośrednio podmienić skrót hasła w \code{/etc/shadow}, dopisać konto administracyjne w \code{/etc/passwd}, umieścić klucze dostępu w \code{/root/.ssh} oraz zmodyfikować dzienniki logowania (np. \code{/var/log/auth.log}).
@@ -156,7 +156,7 @@ Zgodnie z modelem obrony przestrzeni użytkownika (Sekcja \ref{sec:mechanizmy-ob
 \end{itemize}
 
 \lead{Wdrożenie polityki D-Bus}
-Jako weryfikowalny środek zaradczy w środowisku testowym zmodyfikowano plik polityki magistrali systemowej D-Bus \code{/etc/dbus-1/system.d/org.blueman.Mechanism.conf}. W sekcji domyślnej (\code{context="default"}) dodano regułę \code{deny} z atrybutem \code{send_destination="org.blueman.Mechanism"}, dzięki czemu \code{dbus-daemon} odrzuca komunikaty wysyłane przez zwykłych użytkowników przed przekazaniem ich do demona Blueman. Zawartość wdrożonego pliku konfiguracyjnego przedstawiono w Listingu \ref{lst:cs2-dbus-policy}.
+Jako weryfikowalny środek w środowisku testowym zmodyfikowano plik polityki magistrali systemowej D-Bus \code{/etc/dbus-1/system.d/org.blueman.Mechanism.conf}. W sekcji domyślnej (\code{context="default"}) dodano regułę \code{deny} z atrybutem \code{send_destination="org.blueman.Mechanism"}, dzięki czemu \code{dbus-daemon} odrzuca komunikaty wysyłane przez zwykłych użytkowników przed przekazaniem ich do demona Blueman. Zawartość wdrożonego pliku konfiguracyjnego przedstawiono w Listingu \ref{lst:cs2-dbus-policy}.
 
 \noindent\begin{minipage}{\linewidth}
 \begin{lstlisting}[style=code, language=XML, basicstyle=\ttfamily\scriptsize\linespread{0.92}\selectfont, aboveskip=0.3em, belowskip=0.3em, caption={Konfiguracja polityki D-Bus (\texttt{org.blueman.Mechanism.conf}) blokująca dostęp zwykłych użytkowników}, label={lst:cs2-dbus-policy}]

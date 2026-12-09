@@ -16,11 +16,11 @@ Z perspektywy analizowanego wektora kluczową cechą konfiguracji systemu gospod
     \toprule
     \hcell{Komponent} & \hcell{Konfiguracja i obserwowane parametry} \\
     \midrule
-    System gospodarza (\code{sec}) & Ubuntu 26.04.1 LTS, jądro \code{7.0.0-44-generic} (\code{x86\_64}), VirtualBox \\
+    System gospodarza (\code{sec}) & Ubuntu Server 26.04.1 LTS, jądro \code{7.0.0-44-generic} \\
     Grupy kontrolne i system plików & \code{cgroup2fs}; wspólny wolumen \code{ext4} dla \code{/} i \code{/var/lib/docker}, i-node główny 2 \\
     Silnik konteneryzacji & Docker Engine \code{29.1.3} (klient i serwer), aktywne domyślne profile AppArmor oraz \code{seccomp}, wyłączone mapowanie \code{userns-remap} \\
     Kontener testowy & Obraz \code{ubuntu:26.04} (ID instancji \code{a2dfb12e01a9}), uruchomiony wyłącznie z flagą \code{--cap-add=DAC\_READ\_SEARCH}\\
-    \code{/etc/shadow} hosta & Prawa \code{0640 root:shadow}; konto \code{root} ze skrótem \code{yescrypt} (\texttt{\$y\$}) oraz konto \code{cs3user} ze skrótem \code{SHA-512-crypt} (\texttt{\$6\$}) \\
+    \code{/etc/shadow} hosta & Prawa \code{0640 root:shadow}\\
     \bottomrule
   \end{tabularx}
 \end{table}
