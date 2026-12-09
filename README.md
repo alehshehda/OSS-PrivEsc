@@ -56,17 +56,6 @@ Technical report and reproducible lab documentation for **Privilege Escalation a
 
 ---
 
-## Compilation
-
-- **GitHub Actions CI:** `.github/workflows/compile.yml` runs `xu-cheng/latex-action@v3` on `main.tex`, outputs `OSS-PrivEsc.pdf`, and publishes it to GitHub Pages and the `latest` release on every push to `main`.
-- **Local build (TeX Live with `pdflatex`, `bibtex`, and `latexmk`):**
-
-```bash
-latexmk -pdf -bibtex -interaction=nonstopmode main.tex
-```
-
----
-
 ## Course & Authors
 
 Developed for the **Operating Systems Security** (*Ochrona Systemów Operacyjnych*) course at **Wrocław University of Science and Technology** (Politechnika Wrocławska), Faculty of Information and Communication Technology, Cybersecurity, **Group 4** (Supervisor: **mgr inż. Adrian Florek**).
@@ -77,3 +66,9 @@ Developed for the **Operating Systems Security** (*Ochrona Systemów Operacyjnyc
 | **Ruslan Hedz** | Case Study 2: Vertical Escalation | `user -> root` |
 | **Aleh Shehda** | Case Study 3: Container Breakout | `container -> host` |
 | **Aliaksei Lapachuk** | Case Study 4: Kernel Exploitation | `Ring 3 -> Ring 0` |
+
+---
+
+## Compilation
+
+The document is automatically compiled to OSS-PrivEsc.pdf and published to GitHub Releases and GitHub Pages via the GitHub Actions CI/CD workflow (.github/workflows/compile.yml) on every push to main.
